@@ -7,10 +7,16 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-auth_service}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-SenhaForte}
+      METADADOS_DB_NAME: ${METADADOS_DB_NAME:-metadados}
+      METADADOS_DB_USER: ${METADADOS_DB_USER:-metadados_app}
+      METADADOS_DB_PASSWORD: ${METADADOS_DB_PASSWORD:-MetadadosSenhaForte123}
+    command:
+      ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50"]
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test:
         [
@@ -116,10 +122,55 @@ services:
     networks:
       - app-network
 
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: seaweedfs
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      GOMEMLIMIT: 400MiB
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat > /tmp/s3.json <<EOF
+        {
+          "identities": [
+            {
+              "name": "writer",
+              "credentials": [{"accessKey": "${SEAWEEDFS_WRITER_ACCESS_KEY:-writer-key}", "secretKey": "${SEAWEEDFS_WRITER_SECRET_KEY:-writer-secret-troque}"}],
+              "actions": ["Read:${SEAWEEDFS_BUCKET:-fotos}", "Write:${SEAWEEDFS_BUCKET:-fotos}", "List:${SEAWEEDFS_BUCKET:-fotos}", "Tagging:${SEAWEEDFS_BUCKET:-fotos}"]
+            },
+            {
+              "name": "reader",
+              "credentials": [{"accessKey": "${SEAWEEDFS_READER_ACCESS_KEY:-reader-key}", "secretKey": "${SEAWEEDFS_READER_SECRET_KEY:-reader-secret-troque}"}],
+              "actions": ["Read:${SEAWEEDFS_BUCKET:-fotos}", "List:${SEAWEEDFS_BUCKET:-fotos}"]
+            }
+          ]
+        }
+        EOF
+        exec weed server -dir=/data -master.volumeSizeLimitMB=512 -volume.index=leveldb -filer -s3 -s3.port=8333 -s3.config=/tmp/s3.json
+    ports:
+      - "127.0.0.1:${SEAWEEDFS_S3_PORT:-8333}:8333"
+    volumes:
+      - seaweedfs_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q --spider http://localhost:9333/cluster/status || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - app-network
+
 volumes:
   postgres_data:
   influxdb_data:
   influxdb_config:
+  seaweedfs_data:
 
 networks:
   app-network:
