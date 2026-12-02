@@ -11,6 +11,7 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+      - ./infra/postgres/01-create-vision-db.sql:/docker-entrypoint-initdb.d/01-create-vision-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-auth_service}"]
       interval: 5s
@@ -74,6 +75,7 @@ services:
     restart: unless-stopped
     depends_on:
       - auth-service
+      - vision-service
     environment:
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-https://auth-service:8081}
     ports:
@@ -81,8 +83,46 @@ services:
     networks:
       - app-network
 
+  seaweedfs:
+    image: chrislusf/seaweedfs
+    container_name: seaweedfs
+    restart: unless-stopped
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    volumes:
+      - seaweed_data:/data
+      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    networks:
+      - app-network
+
+  vision-service:
+    build:
+      context: ./services/vision-service
+      dockerfile: Dockerfile
+    container_name: vision-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_started
+    environment:
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_BUCKET: ${S3_BUCKET:-fotos}
+      S3_WRITE_ACCESS_KEY: ${S3_WRITE_ACCESS_KEY:-writer-key}
+      S3_WRITE_SECRET_KEY: ${S3_WRITE_SECRET_KEY:-writer-secret}
+      S3_READ_ACCESS_KEY: ${S3_READ_ACCESS_KEY:-reader-key}
+      S3_READ_SECRET_KEY: ${S3_READ_SECRET_KEY:-reader-secret}
+      VISION_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-SenhaForte}@postgres:5432/vision_service
+      AUTH_JWKS_URL: https://auth-service:8081/.well-known/jwks
+      AUTH_JWKS_VERIFY_TLS: ${AUTH_JWKS_VERIFY_TLS:-false}
+      ADMIN_ROLE_NAME: ${ADMIN_ROLE_NAME:-Admin}
+      CAPTURE_TZ: ${CAPTURE_TZ:-America/Sao_Paulo}
+    networks:
+      - app-network
+
 volumes:
   postgres_data:
+  seaweed_data:
 
 networks:
   app-network:
