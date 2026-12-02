@@ -29,10 +29,10 @@ class Detection:
 
     def as_json(self) -> dict:
         return {
-            "label": self.label,
-            "confidence": round(self.confidence, 3),
-            "box": list(self.box),
-            "text": self.text,
+            "classe": self.label,
+            "confianca": round(self.confidence, 3),
+            "bbox": list(self.box),
+            "texto": self.text,
         }
 
 

@@ -17,16 +17,16 @@ S3_WRITE_SECRET_KEY = _env("S3_WRITE_SECRET_KEY", "writer-secret")
 S3_READ_ACCESS_KEY = _env("S3_READ_ACCESS_KEY", "reader-key")
 S3_READ_SECRET_KEY = _env("S3_READ_SECRET_KEY", "reader-secret")
 
-# --- PostgreSQL (banco separado do de usuários) -------------------------
+# --- PostgreSQL (banco `metadados`, schema `fotos`; separado do de usuários) ---
 DATABASE_URL = _env(
     "VISION_DATABASE_URL",
-    "postgresql://postgres:SenhaForte@postgres:5432/vision_service",
+    "postgresql://metadados_app:MetadadosSenhaForte123@postgres:5432/metadados",
 )
 
 # --- Autenticação (JWT emitido pelo AuthService) ------------------------
 JWKS_URL = _env("AUTH_JWKS_URL", "https://auth-service:8081/.well-known/jwks")
 JWT_ISSUER = os.environ.get("AUTH_ISSUER")  # opcional: se definido, valida o 'iss'
-ADMIN_ROLE = _env("ADMIN_ROLE_NAME", "Admin")
+ADMIN_ROLE = _env("ADMIN_ROLE_NAME", "admin")  # o AuthService emite "admin" / "user" (minúsculas)
 # Em dev o AuthService usa certificado autoassinado. Em produção, deixe true.
 JWKS_VERIFY_TLS = _env("AUTH_JWKS_VERIFY_TLS", "true").lower() == "true"
 

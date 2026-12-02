@@ -4,6 +4,7 @@ POST /photos            (admin)   envia a foto: EXIF -> SeaweedFS -> YOLO/Tesser
 GET  /photos?from&to    (logado)  lista fotos de um período com o que foi identificado
 GET  /photos/{id}/image (logado)  devolve o arquivo da foto
 """
+import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -19,7 +20,7 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.init_schema()
+    db.check()
     storage.ensure_bucket()
     yield
 
@@ -50,19 +51,27 @@ def upload_photo(file: UploadFile = File(...), admin: User = Depends(require_adm
     storage.put_photo(key, data, "image/jpeg")
 
     try:
-        result = vision.analyze(data)
-        row = db.insert_photo(
-            object_key=key,
-            captured_at=captured_at,
-            detections=[d.as_json() for d in result.detections],
-            ocr_text=result.ocr_text,
-            uploaded_by=admin.email,
+        foto_id, analise_id = db.create_photo(
+            object_key=key, captured_at=captured_at, content_type="image/jpeg", size=len(data)
         )
     except Exception:
         storage.delete_photo(key)  # não deixa arquivo órfão
         raise
 
-    return _serialize(row)
+    # A análise roda uma vez, agora; o resultado fica guardado (a consulta não reprocessa).
+    t0 = time.monotonic()
+    try:
+        result = vision.analyze(data)
+        db.finish_analysis(
+            analise_id,
+            detections=[d.as_json() for d in result.detections],
+            ocr_text=result.ocr_text,
+            duration_ms=int((time.monotonic() - t0) * 1000),
+        )
+    except Exception as exc:  # a foto fica salva; a análise registra o erro
+        db.finish_analysis(analise_id, error=str(exc)[:500])
+
+    return _serialize(db.get_photo_row(foto_id))
 
 
 @app.get("/photos")
@@ -79,11 +88,11 @@ def list_photos(
 
 @app.get("/photos/{photo_id}/image")
 def get_image(photo_id: uuid.UUID, _user: User = Depends(require_user)):
-    row = db.get_photo(photo_id)
-    if row is None:
+    key = db.get_object_key(photo_id)
+    if key is None:
         raise HTTPException(404, "Foto não encontrada.")
     try:
-        body, content_type = storage.get_photo(row["object_key"])
+        body, content_type = storage.get_photo(key)
     except ClientError:
         raise HTTPException(404, "Arquivo não encontrado no armazenamento.")
     return Response(content=body, media_type=content_type)
@@ -96,8 +105,11 @@ def _as_utc(value: datetime) -> datetime:
 def _serialize(row: dict) -> dict:
     return {
         "id": str(row["id"]),
-        "captured_at": row["captured_at"].astimezone(timezone.utc).isoformat(),
-        "detections": row["detections"],
-        "ocr_text": row["ocr_text"],
+        "captured_at": row["capturada_em"].astimezone(timezone.utc).isoformat(),
+        "status": row["status"],
+        "detections": row["deteccoes"] or [],
+        "ocr_executed": row["ocr_executado"],
+        "ocr_text": row["texto_ocr"],
+        "error": row["erro"],
         "image_url": f"/api/photos/{row['id']}/image",
     }

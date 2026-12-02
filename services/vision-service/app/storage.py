@@ -1,4 +1,6 @@
 """SeaweedFS via API S3, com duas credenciais separadas: escrita e leitura."""
+import logging
+
 import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError
@@ -16,6 +18,8 @@ def _client(access_key: str, secret_key: str):
         config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
     )
 
+
+log = logging.getLogger(__name__)
 
 _writer = None
 _reader = None
@@ -36,11 +40,18 @@ def reader():
 
 
 def ensure_bucket() -> None:
-    """Cria o bucket se não existir (usa a credencial de escrita)."""
+    """Tenta garantir o bucket. As credenciais do SeaweedFS são restritas ao bucket
+    (sem Admin), então criar pode ser negado: nesse caso só avisamos e seguimos;
+    o primeiro upload mostra se o bucket realmente funciona."""
     try:
         writer().head_bucket(Bucket=config.S3_BUCKET)
+        return
     except ClientError:
+        pass
+    try:
         writer().create_bucket(Bucket=config.S3_BUCKET)
+    except ClientError as exc:
+        log.warning("Não consegui criar o bucket '%s': %s", config.S3_BUCKET, exc)
 
 
 def put_photo(key: str, data: bytes, content_type: str) -> None:
