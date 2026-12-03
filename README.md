@@ -1,6 +1,6 @@
 # Sistemas Distribuídos — Autenticação e Monitoramento
 
-Sistema distribuído de monitoramento voltado para agricultura, todo em contêineres Docker. É composto por um microsserviço de autenticação e autorização OAuth 2.0 / OpenID Connect (`AuthService`), um serviço de visão que analisa fotos com YOLOv8 e Tesseract (`VisionService`), um banco de série temporal InfluxDB (leituras do sensor), um armazenamento de fotos SeaweedFS, um banco PostgreSQL e uma aplicação web frontend (`Monitoramento`), orquestrados via Docker Compose.
+Sistema distribuído de monitoramento voltado para agricultura, todo em contêineres Docker. É composto por um microsserviço de autenticação e autorização OAuth 2.0 / OpenID Connect (`AuthService`), um serviço de visão que analisa fotos com YOLOv8 e Tesseract (`VisionService`), um serviço de leitura de sensores em Node.js + Fastify (`ReadingsService`), um banco de série temporal InfluxDB (leituras do sensor), um armazenamento de fotos SeaweedFS, um banco PostgreSQL e uma aplicação web frontend (`Monitoramento`), orquestrados via Docker Compose.
 
 ---
 
@@ -20,9 +20,10 @@ A arquitetura é dividida nos serviços abaixo, conectados na rede `app-network`
 
 3. **`monitoramento` (`frontend/monitoramento`)**
    - Aplicação SPA em **Vite + Vanilla JS + Tailwind CSS + `oidc-client-ts`**, compilada e servida via **Nginx** na porta `80` (exposta no host na porta `3000` por padrão).
-   - O Nginx realiza o fallback das rotas da SPA (`/`, `/login`, `/register`, `/callback`, `/fotos`) e atua como proxy reverso para `/auth/`, `/connect/` e `/.well-known/` (encaminhadas para `AUTH_SERVICE_URL`, `https://auth-service:8081`) e para `/api/photos` (encaminhada para o `vision-service`, sem o prefixo `/api`, com limite de upload de 25 MB). Isso mantém a comunicação do navegador na mesma origem (`http://localhost:3000`).
-   - **Painel (`/`):** dados da conta, sessão ativa e o cartão **Fotos** com o botão **Ver fotos**.
+   - O Nginx realiza o fallback das rotas da SPA (`/`, `/login`, `/register`, `/callback`, `/fotos`, `/leituras`) e atua como proxy reverso para `/auth/`, `/connect/` e `/.well-known/` (encaminhadas para `AUTH_SERVICE_URL`, `https://auth-service:8081`), para `/api/photos` (encaminhada para o `vision-service`, sem o prefixo `/api`, com limite de upload de 25 MB) e para `/api/readings` (encaminhada para o `readings-service`, sem o prefixo `/api`). Isso mantém a comunicação do navegador na mesma origem (`http://localhost:3000`).
+   - **Painel (`/`):** dados da conta, sessão ativa e atalhos para **Fotos** e **Leituras dos sensores**.
    - **Tela de fotos (`/fotos`):** o usuário escolhe um período (datas ou atalhos de 24 h, 7 e 30 dias) e vê as fotos com os objetos identificados e o texto lido; ao clicar, a foto abre ampliada com as caixas do YOLO. O formulário de envio de foto só aparece para o papel `admin`. As imagens são baixadas com o token (o navegador não envia `Authorization` em `<img>`) e exibidas a partir de um *object URL*.
+   - **Tela de leituras (`/leituras`):** exibe resumo (última medição, mínimo, média e máximo), gráficos das quatro métricas (`temperature`, `humidity`, `pressure`, `rssi`) e tabela paginada com filtro de período, sensor opcional e agrupamento temporal.
 
 4. **`influxdb` (`influxdb:2-alpine`)**
    - Banco de série temporal com as leituras do sensor de estufa: organização `ufrrj`, bucket `horticultura`, measurement `measurements` e campos `temperature` (°C), `humidity` (%), `pressure` (Pa) e `rssi`.
@@ -39,6 +40,12 @@ A arquitetura é dividida nos serviços abaixo, conectados na rede `app-network`
    - Valida o JWT do `AuthService` (via `/.well-known/jwks`) e separa os papéis: `admin` envia fotos; `admin` e `user` consultam.
    - Expõe `POST /photos`, `GET /photos?from=&to=` e `GET /photos/{id}/image`. O Nginx publica essas rotas em `/api/photos`.
    - Escuta internamente na porta `8000` (não exposta no host).
+
+7. **`readings-service` (`services/readings-service`)**
+   - Microsserviço em **Node.js 22 (Fastify)** integrado ao **InfluxDB v2** via `@influxdata/influxdb-client` utilizando **token somente leitura** (configurado por `INFLUXDB_READ_TOKEN` ou provisionado automaticamente por `db/influx/10-readonly-token.sh` na inicialização do `influxdb`).
+   - Valida o JWT do `AuthService` (via `/.well-known/jwks`), permitindo consulta a qualquer usuário autenticado (`admin` ou `user`).
+   - Expõe `GET /readings?from=&to=&device=&window=` e `GET /health`. O Nginx publica a rota em `/api/readings`.
+   - Escuta internamente na porta `8001` (não exposta no host). Para mais detalhes, consulte [docs/readings-service.md](docs/readings-service.md).
 
 ### Fluxo de autenticação (Authorization Code + PKCE)
 
@@ -118,7 +125,9 @@ Após a inicialização, os serviços estarão disponíveis nos seguintes endere
 - **InfluxDB:** `http://localhost:8086` (somente localhost)
 - **SeaweedFS (S3):** `http://localhost:8333` (somente localhost)
 - **VisionService:** sem porta no host; acesse via `http://localhost:3000/api/photos`
+- **ReadingsService:** sem porta no host; acesse via `http://localhost:3000/api/readings`
 - **Tela de fotos:** `http://localhost:3000/fotos` (também pelo botão **Ver fotos** no painel)
+- **Tela de leituras:** `http://localhost:3000/leituras` (também pelo botão **Ver leituras** no painel)
 
 **Credenciais iniciais do administrador (criadas automaticamente via seed):**
 - **E-mail:** `admin@authservice.local` (definido por `ADMIN_SEED_EMAIL`)
@@ -227,10 +236,9 @@ docker compose down -v
 
 ## Estado atual e próximos passos
 
-**Pronto:** autenticação (OAuth 2.0 / OIDC com papéis `admin` e `user`), infraestrutura de dados (InfluxDB, SeaweedFS com credenciais separadas e PostgreSQL com banco de metadados), serviço de visão (EXIF, YOLOv8, Tesseract) e tela de fotos com envio e consulta por período.
+**Pronto:** autenticação (OAuth 2.0 / OIDC com papéis `admin` e `user`), infraestrutura de dados (InfluxDB com provisionamento de token somente leitura, SeaweedFS com credenciais separadas e PostgreSQL com banco de metadados), serviço de visão (EXIF, YOLOv8, Tesseract), serviço de leituras (`GET /api/readings` em Node.js + Fastify) e telas de fotos (`/fotos`) e leituras (`/leituras`).
 
 **Pendente:**
-- Serviço de dados do InfluxDB (`GET /api/readings`) com token somente leitura, e a exibição das leituras do sensor na tela.
 - Mostrar, junto de cada foto, a leitura do sensor mais próxima no horário.
 - Coleção do Bruno com os testes da API.
 - Ensaio em outro computador, a partir de um clone limpo do repositório.
