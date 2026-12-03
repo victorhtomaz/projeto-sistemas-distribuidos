@@ -6,6 +6,7 @@ import {
   labelForClass,
   statusStyle,
 } from '../utils/photo-labels.js';
+import { createPhotoReadingCompact } from './photo-reading-badge.js';
 
 export function createDetectionChips(detections) {
   const list = document.createElement('ul');
@@ -96,7 +97,14 @@ export function createPhotoCard(photo) {
   badge.textContent = status.label;
 
   top.append(date, badge);
-  body.append(top, createDetectionChips(photo.detections || []), createOcrBlock(photo));
+  body.append(top, createDetectionChips(photo.detections || []));
+
+  const readingBlock = createPhotoReadingCompact(photo);
+  if (readingBlock) {
+    body.appendChild(readingBlock);
+  }
+
+  body.appendChild(createOcrBlock(photo));
   card.append(openBtn, body);
   return card;
 }

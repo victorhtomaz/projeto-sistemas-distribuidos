@@ -1,6 +1,7 @@
 import { getPhotoImageUrl } from '../services/photos-api.js';
 import { formatCapturedAt, labelForClass, formatConfidence } from '../utils/photo-labels.js';
 import { createDetectionChips, createOcrBlock } from './photo-card.js';
+import { createPhotoReadingDetails } from './photo-reading-badge.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -81,6 +82,11 @@ export function createPhotoDetailDialog() {
     title.className = 'text-base font-semibold text-ink dark:text-white';
     title.textContent = `Foto de ${formatCapturedAt(photo.captured_at)}`;
     details.append(title, createDetectionChips(photo.detections || []), createOcrBlock(photo));
+
+    const readingDetails = createPhotoReadingDetails(photo);
+    if (readingDetails) {
+      details.appendChild(readingDetails);
+    }
 
     content.replaceChildren(imageWrap, details);
     if (!dialog.open) dialog.showModal();

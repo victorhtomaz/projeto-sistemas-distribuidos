@@ -41,3 +41,9 @@ export function decodeJwtPayload(token) {
     return null;
   }
 }
+
+/** Verifica se o usuário autenticado possui o papel `admin` no payload do token. */
+export function isAdminUser(user) {
+  const role = decodeJwtPayload(user?.access_token)?.role;
+  return Array.isArray(role) ? role.includes('admin') : role === 'admin';
+}

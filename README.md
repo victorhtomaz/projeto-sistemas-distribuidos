@@ -20,10 +20,11 @@ A arquitetura é dividida nos serviços abaixo, conectados na rede `app-network`
 
 3. **`monitoramento` (`frontend/monitoramento`)**
    - Aplicação SPA em **Vite + Vanilla JS + Tailwind CSS + `oidc-client-ts`**, compilada e servida via **Nginx** na porta `80` (exposta no host na porta `3000` por padrão).
-   - O Nginx realiza o fallback das rotas da SPA (`/`, `/login`, `/register`, `/callback`, `/fotos`, `/leituras`) e atua como proxy reverso para `/auth/`, `/connect/` e `/.well-known/` (encaminhadas para `AUTH_SERVICE_URL`, `https://auth-service:8081`), para `/api/photos` (encaminhada para o `vision-service`, sem o prefixo `/api`, com limite de upload de 25 MB) e para `/api/readings` (encaminhada para o `readings-service`, sem o prefixo `/api`). Isso mantém a comunicação do navegador na mesma origem (`http://localhost:3000`).
-   - **Painel (`/`):** dados da conta, sessão ativa e atalhos para **Fotos** e **Leituras dos sensores**.
+   - O Nginx realiza o fallback das rotas da SPA (`/`, `/login`, `/register`, `/callback`, `/fotos`, `/leituras`, `/conta`) e atua como proxy reverso para `/auth/`, `/connect/` e `/.well-known/` (encaminhadas para `AUTH_SERVICE_URL`, `https://auth-service:8081`), para `/api/photos` (encaminhada para o `vision-service`, sem o prefixo `/api`, com limite de upload de 25 MB) e para `/api/readings` (encaminhada para o `readings-service`, sem o prefixo `/api`). Isso mantém a comunicação do navegador na mesma origem (`http://localhost:3000`).
+   - **Dashboard (`/`):** tela principal unificada com filtros de período (padrão de 7 dias) e sensor opcional, resumo dos sensores (última medição, mínimo, média e máximo) e galeria de fotos correlacionada com a **leitura mais próxima no horário (tolerância de ±10 min)**.
    - **Tela de fotos (`/fotos`):** o usuário escolhe um período (datas ou atalhos de 24 h, 7 e 30 dias) e vê as fotos com os objetos identificados e o texto lido; ao clicar, a foto abre ampliada com as caixas do YOLO. O formulário de envio de foto só aparece para o papel `admin`. As imagens são baixadas com o token (o navegador não envia `Authorization` em `<img>`) e exibidas a partir de um *object URL*.
    - **Tela de leituras (`/leituras`):** exibe resumo (última medição, mínimo, média e máximo), gráficos das quatro métricas (`temperature`, `humidity`, `pressure`, `rssi`) e tabela paginada com filtro de período, sensor opcional e agrupamento temporal.
+   - **Conta (`/conta`):** dados do perfil, status e renovação da sessão ativa.
 
 4. **`influxdb` (`influxdb:2-alpine`)**
    - Banco de série temporal com as leituras do sensor de estufa: organização `ufrrj`, bucket `horticultura`, measurement `measurements` e campos `temperature` (°C), `humidity` (%), `pressure` (Pa) e `rssi`.
@@ -236,9 +237,8 @@ docker compose down -v
 
 ## Estado atual e próximos passos
 
-**Pronto:** autenticação (OAuth 2.0 / OIDC com papéis `admin` e `user`), infraestrutura de dados (InfluxDB com provisionamento de token somente leitura, SeaweedFS com credenciais separadas e PostgreSQL com banco de metadados), serviço de visão (EXIF, YOLOv8, Tesseract), serviço de leituras (`GET /api/readings` em Node.js + Fastify) e telas de fotos (`/fotos`) e leituras (`/leituras`).
+**Pronto:** autenticação (OAuth 2.0 / OIDC com papéis `admin` e `user`), infraestrutura de dados (InfluxDB com provisionamento de token somente leitura, SeaweedFS com credenciais separadas e PostgreSQL com banco de metadados), serviço de visão (EXIF, YOLOv8, Tesseract), serviço de leituras (`GET /api/readings` em Node.js + Fastify), Dashboard principal (`/`) com exibição da leitura mais próxima junto de cada foto (±10 min), e telas dedicadas de fotos (`/fotos`), leituras (`/leituras`) e conta (`/conta`).
 
 **Pendente:**
-- Mostrar, junto de cada foto, a leitura do sensor mais próxima no horário.
 - Coleção do Bruno com os testes da API.
 - Ensaio em outro computador, a partir de um clone limpo do repositório.

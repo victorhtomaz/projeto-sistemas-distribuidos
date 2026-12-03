@@ -5,18 +5,13 @@ import { createPhotoUploadForm } from '../components/photo-upload-form.js';
 import { logout } from '../services/auth-api.js';
 import { listPhotos, uploadPhoto } from '../services/photos-api.js';
 import { getAuthState } from '../state/auth-store.js';
-import { decodeJwtPayload } from '../utils/format.js';
+import { isAdminUser } from '../utils/format.js';
 import { fromDatetimeLocalValue, rangeFromPreset, toDatetimeLocalValue } from '../utils/period.js';
 
 const INPUT_CLASS =
   'h-10 w-full rounded-xl border border-border-input bg-surface px-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-border-input-dark dark:bg-canvas-dark dark:text-slate-100';
 const GHOST_BTN_CLASS =
   'inline-flex h-9 items-center justify-center rounded-xl border border-border-input px-3.5 text-xs font-medium text-ink transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-border-input-dark dark:text-slate-200 dark:hover:bg-canvas-dark';
-
-function isAdmin(user) {
-  const role = decodeJwtPayload(user?.access_token)?.role;
-  return Array.isArray(role) ? role.includes('admin') : role === 'admin';
-}
 
 function createLabeledInput(label, name) {
   const wrap = document.createElement('label');
@@ -46,7 +41,7 @@ export function renderPhotosPage(container, { navigate }) {
     if (!disposed) await navigate('/login', { replace: true });
   }
 
-  const header = createAppHeader({ onLogout: handleLogout });
+  const header = createAppHeader({ onLogout: handleLogout, currentPath: '/fotos' });
   header.setUser({ name: user?.profile?.name, email: user?.profile?.email });
 
   const panel = createPhotosPanel();
@@ -155,17 +150,11 @@ export function renderPhotosPage(container, { navigate }) {
   }
 
   // --- montagem --------------------------------------------------------
-  const backLink = document.createElement('a');
-  backLink.href = '/';
-  backLink.dataset.js = 'nav-link';
-  backLink.className = 'text-sm font-medium text-teal-700 hover:underline dark:text-teal-400';
-  backLink.textContent = '← Voltar ao painel';
-
   const main = document.createElement('main');
   main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-10';
-  main.append(backLink, feedbackSlot);
+  main.append(feedbackSlot);
 
-  if (isAdmin(user)) {
+  if (isAdminUser(user)) {
     main.appendChild(createPhotoUploadForm({ onUpload: handleUpload }).element);
   }
   main.append(periodForm, panel.element);

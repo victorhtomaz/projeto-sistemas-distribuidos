@@ -1,14 +1,22 @@
 import { createAlertBanner } from '../components/alert-banner.js';
+import { renderAccountPage } from '../pages/account-page.js';
 import { renderCallbackPage } from '../pages/callback-page.js';
-import { renderHomePage } from '../pages/home-page.js';
+import { renderDashboardPage } from '../pages/dashboard-page.js';
 import { renderLoginPage } from '../pages/login-page.js';
 import { renderNotFoundPage } from '../pages/not-found-page.js';
+import { renderPhotosPage } from '../pages/photos-page.js';
+import { renderReadingsPage } from '../pages/readings-page.js';
 import { renderRegisterPage } from '../pages/register-page.js';
 import { startLoginRedirect } from '../services/oidc-service.js';
 import { isAuthenticated, subscribeAuth } from '../state/auth-store.js';
 import { getReturnUrlParam } from './dom.js';
-import { renderPhotosPage } from '../pages/photos-page.js';
-import { renderReadingsPage } from '../pages/readings-page.js';
+
+const PROTECTED_ROUTES = new Map([
+  ['/', renderDashboardPage],
+  ['/fotos', renderPhotosPage],
+  ['/leituras', renderReadingsPage],
+  ['/conta', renderAccountPage],
+]);
 
 
 let appContainer = null;
@@ -57,30 +65,13 @@ async function renderRoute() {
   const pathname = window.location.pathname;
   const routeHelpers = { navigate };
 
-  if (pathname === '/fotos') {
+  const protectedRenderer = PROTECTED_ROUTES.get(pathname);
+  if (protectedRenderer) {
     if (!isAuthenticated()) {
       await renderRedirectingToAuthorize(appContainer);
       return;
     }
-    currentCleanup = renderPhotosPage(appContainer, routeHelpers) || null;
-    return;
-  }
-
-  if (pathname === '/leituras') {
-    if (!isAuthenticated()) {
-      await renderRedirectingToAuthorize(appContainer);
-      return;
-    }
-    currentCleanup = renderReadingsPage(appContainer, routeHelpers) || null;
-    return;
-  }
-
-  if (pathname === '/') {
-    if (!isAuthenticated()) {
-      await renderRedirectingToAuthorize(appContainer);
-      return;
-    }
-    currentCleanup = renderHomePage(appContainer, routeHelpers) || null;
+    currentCleanup = protectedRenderer(appContainer, routeHelpers) || null;
     return;
   }
 
@@ -157,7 +148,7 @@ export async function initRouter(container) {
 
   subscribeAuth((user) => {
     const pathname = window.location.pathname;
-    if (!user && (pathname === '/' || pathname === '/fotos' || pathname === '/leituras')) {
+    if (!user && PROTECTED_ROUTES.has(pathname)) {
       navigate('/login', { replace: true });
     } else if (user && (pathname === '/login' || pathname === '/register') && !getReturnUrlParam()) {
       navigate('/', { replace: true });

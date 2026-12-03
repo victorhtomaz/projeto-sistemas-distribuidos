@@ -40,7 +40,7 @@ export function renderReadingsPage(container, { navigate }) {
     if (!disposed) await navigate('/login', { replace: true });
   }
 
-  const header = createAppHeader({ onLogout: handleLogout });
+  const header = createAppHeader({ onLogout: handleLogout, currentPath: '/leituras' });
   header.setUser({ name: user?.profile?.name, email: user?.profile?.email });
 
   const panel = createReadingsPanel();
@@ -167,15 +167,9 @@ export function renderReadingsPage(container, { navigate }) {
     search();
   });
 
-  const backLink = document.createElement('a');
-  backLink.href = '/';
-  backLink.dataset.js = 'nav-link';
-  backLink.className = 'text-sm font-medium text-teal-700 hover:underline dark:text-teal-400';
-  backLink.textContent = '← Voltar ao painel';
-
   const main = document.createElement('main');
   main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-10';
-  main.append(backLink, feedbackSlot, filterForm, panel.element);
+  main.append(feedbackSlot, filterForm, panel.element);
 
   const page = document.createElement('div');
   page.className = 'min-h-dvh bg-canvas dark:bg-canvas-dark';
