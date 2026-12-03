@@ -8,6 +8,7 @@ import { startLoginRedirect } from '../services/oidc-service.js';
 import { isAuthenticated, subscribeAuth } from '../state/auth-store.js';
 import { getReturnUrlParam } from './dom.js';
 import { renderPhotosPage } from '../pages/photos-page.js';
+import { renderReadingsPage } from '../pages/readings-page.js';
 
 
 let appContainer = null;
@@ -62,6 +63,15 @@ async function renderRoute() {
       return;
     }
     currentCleanup = renderPhotosPage(appContainer, routeHelpers) || null;
+    return;
+  }
+
+  if (pathname === '/leituras') {
+    if (!isAuthenticated()) {
+      await renderRedirectingToAuthorize(appContainer);
+      return;
+    }
+    currentCleanup = renderReadingsPage(appContainer, routeHelpers) || null;
     return;
   }
 
@@ -147,7 +157,7 @@ export async function initRouter(container) {
 
   subscribeAuth((user) => {
     const pathname = window.location.pathname;
-    if (!user && pathname === '/') {
+    if (!user && (pathname === '/' || pathname === '/fotos' || pathname === '/leituras')) {
       navigate('/login', { replace: true });
     } else if (user && (pathname === '/login' || pathname === '/register') && !getReturnUrlParam()) {
       navigate('/', { replace: true });
