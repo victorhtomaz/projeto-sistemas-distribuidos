@@ -4,3 +4,4 @@ certs/*.p12
 certs/*.pem
 certs/*.key
 .agents
+.venv-s3
