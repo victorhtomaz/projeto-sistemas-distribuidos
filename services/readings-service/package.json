@@ -1,0 +1,21 @@
+{
+  "name": "readings-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "InfluxDB v2 read-only sensor readings microservice built with Fastify.",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "@influxdata/influxdb-client": "^1.35.0",
+    "fastify": "^5.3.2",
+    "jose": "^6.0.11",
+    "undici": "^8.14.0"
+  }
+}

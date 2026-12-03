@@ -98,6 +98,8 @@ services:
     volumes:
       - influxdb_data:/var/lib/influxdb2
       - influxdb_config:/etc/influxdb2
+      - ./db/influx:/docker-entrypoint-initdb.d:ro
+      - influxdb_tokens:/tokens
     healthcheck:
       test: ["CMD", "influx", "ping"]
       interval: 10s
@@ -116,6 +118,7 @@ services:
     depends_on:
       - auth-service
       - vision-service
+      - readings-service
     environment:
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-https://auth-service:8081}
     ports:
@@ -201,10 +204,37 @@ services:
     networks:
       - app-network
 
+  readings-service:
+    build:
+      context: ./services/readings-service
+      dockerfile: Dockerfile
+    container_name: readings-service
+    restart: unless-stopped
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      PORT: 8001
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-ufrrj}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-horticultura}
+      INFLUXDB_MEASUREMENT: ${INFLUXDB_MEASUREMENT:-measurements}
+      INFLUXDB_READ_TOKEN: ${INFLUXDB_READ_TOKEN:-}
+      INFLUXDB_READ_TOKEN_FILE: /tokens/read-token
+      AUTH_JWKS_URL: https://auth-service:8081/.well-known/jwks
+      AUTH_JWKS_VERIFY_TLS: ${AUTH_JWKS_VERIFY_TLS:-false}
+    volumes:
+      - influxdb_tokens:/tokens:ro
+    networks:
+      - app-network
+
 volumes:
   postgres_data:
   influxdb_data:
   influxdb_config:
+  influxdb_tokens:
   seaweedfs_data:
 
 networks:
