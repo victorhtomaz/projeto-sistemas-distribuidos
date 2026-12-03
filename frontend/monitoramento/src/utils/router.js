@@ -7,6 +7,8 @@ import { renderRegisterPage } from '../pages/register-page.js';
 import { startLoginRedirect } from '../services/oidc-service.js';
 import { isAuthenticated, subscribeAuth } from '../state/auth-store.js';
 import { getReturnUrlParam } from './dom.js';
+import { renderPhotosPage } from '../pages/photos-page.js';
+
 
 let appContainer = null;
 let currentCleanup = null;
@@ -53,6 +55,15 @@ async function renderRoute() {
 
   const pathname = window.location.pathname;
   const routeHelpers = { navigate };
+
+  if (pathname === '/fotos') {
+    if (!isAuthenticated()) {
+      await renderRedirectingToAuthorize(appContainer);
+      return;
+    }
+    currentCleanup = renderPhotosPage(appContainer, routeHelpers) || null;
+    return;
+  }
 
   if (pathname === '/') {
     if (!isAuthenticated()) {
