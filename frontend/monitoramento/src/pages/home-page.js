@@ -89,6 +89,32 @@ export function renderHomePage(container, { navigate }) {
     onLogout: handleLogout,
   });
 
+  const photosCard = document.createElement('section');
+  photosCard.className =
+    'flex flex-col gap-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-6 dark:border-border-subtle-dark dark:bg-surface-dark';
+
+  const photosText = document.createElement('div');
+  photosText.className = 'space-y-1';
+
+  const photosTitle = document.createElement('h2');
+  photosTitle.className = 'text-lg font-semibold text-ink dark:text-white';
+  photosTitle.textContent = 'Fotos';
+
+  const photosDescription = document.createElement('p');
+  photosDescription.className = 'text-sm text-ink-muted dark:text-slate-400';
+  photosDescription.textContent = 'Veja as fotos por período, com os objetos identificados e o texto lido.';
+
+  photosText.append(photosTitle, photosDescription);
+
+  const photosLink = document.createElement('a');
+  photosLink.href = '/fotos';
+  photosLink.dataset.js = 'nav-link';
+  photosLink.className =
+    'inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 dark:bg-teal-600 dark:hover:bg-teal-500 dark:focus-visible:ring-offset-surface-dark';
+  photosLink.textContent = 'Ver fotos';
+
+  photosCard.append(photosText, photosLink);
+
   const main = document.createElement('main');
   main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-10';
 
@@ -96,7 +122,7 @@ export function renderHomePage(container, { navigate }) {
   grid.className = 'grid grid-cols-1 gap-6 lg:grid-cols-3';
   grid.append(profileCard.element, sessionCard.element);
 
-  main.append(feedbackSlot, grid);
+  main.append(feedbackSlot, photosCard, grid);
   page.append(header.element, main);
   container.replaceChildren(page);
 
