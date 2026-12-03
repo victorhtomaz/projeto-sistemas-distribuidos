@@ -20,7 +20,9 @@ A arquitetura é dividida nos serviços abaixo, conectados na rede `app-network`
 
 3. **`monitoramento` (`frontend/monitoramento`)**
    - Aplicação SPA em **Vite + Vanilla JS + Tailwind CSS + `oidc-client-ts`**, compilada e servida via **Nginx** na porta `80` (exposta no host na porta `3000` por padrão).
-   - O Nginx realiza o fallback das rotas da SPA (`/`, `/login`, `/register`, `/callback`) e atua como proxy reverso para `/auth/`, `/connect/` e `/.well-known/` (encaminhadas para `AUTH_SERVICE_URL`, `https://auth-service:8081`) e para `/api/photos` (encaminhada para o `vision-service`, sem o prefixo `/api`, com limite de upload de 25 MB). Isso mantém a comunicação do navegador na mesma origem (`http://localhost:3000`).
+   - O Nginx realiza o fallback das rotas da SPA (`/`, `/login`, `/register`, `/callback`, `/fotos`) e atua como proxy reverso para `/auth/`, `/connect/` e `/.well-known/` (encaminhadas para `AUTH_SERVICE_URL`, `https://auth-service:8081`) e para `/api/photos` (encaminhada para o `vision-service`, sem o prefixo `/api`, com limite de upload de 25 MB). Isso mantém a comunicação do navegador na mesma origem (`http://localhost:3000`).
+   - **Painel (`/`):** dados da conta, sessão ativa e o cartão **Fotos** com o botão **Ver fotos**.
+   - **Tela de fotos (`/fotos`):** o usuário escolhe um período (datas ou atalhos de 24 h, 7 e 30 dias) e vê as fotos com os objetos identificados e o texto lido; ao clicar, a foto abre ampliada com as caixas do YOLO. O formulário de envio de foto só aparece para o papel `admin`. As imagens são baixadas com o token (o navegador não envia `Authorization` em `<img>`) e exibidas a partir de um *object URL*.
 
 4. **`influxdb` (`influxdb:2-alpine`)**
    - Banco de série temporal com as leituras do sensor de estufa: organização `ufrrj`, bucket `horticultura`, measurement `measurements` e campos `temperature` (°C), `humidity` (%), `pressure` (Pa) e `rssi`.
@@ -28,7 +30,8 @@ A arquitetura é dividida nos serviços abaixo, conectados na rede `app-network`
 
 5. **`seaweedfs` (`chrislusf/seaweedfs`)**
    - Armazena os arquivos das fotos, via API S3 (`127.0.0.1:8333`), no bucket `fotos`.
-   - Possui **duas credenciais**: `writer` (leitura e escrita) e `reader` (somente leitura). `scripts/test_s3.py` verifica as permissões.
+   - Possui **duas credenciais**, restritas ao bucket `fotos`: `writer` (leitura e escrita) e `reader` (somente leitura). Como elas não têm permissão de administrador, o **bucket é criado automaticamente** na inicialização do contêiner (`s3.bucket.create`, em segundo plano). O arquivo `s3.json` é gerado no próprio `command` do Compose, a partir do `.env`.
+   - O *healthcheck* consulta o master (`http://127.0.0.1:9333/cluster/status`); o endereço usa `127.0.0.1` (e não `localhost`) para evitar a resolução para IPv6. `scripts/test_s3.py` verifica as permissões.
 
 6. **`vision-service` (`services/vision-service`)**
    - Microsserviço em **Python (FastAPI)** com **YOLOv8** (`ultralytics`), **Tesseract** (OCR em português), **boto3** (SeaweedFS) e **psycopg** (PostgreSQL).
@@ -47,14 +50,13 @@ A arquitetura é dividida nos serviços abaixo, conectados na rede `app-network`
 
 Para mais detalhes sobre os endpoints e contratos, consulte [docs/auth-service.md](docs/auth-service.md).
 
-
 ### Fluxo de envio e consulta de fotos
 
-1. O administrador faz login e envia o JPEG original da câmera em `POST /api/photos` com o `access_token` (`Authorization: Bearer ...`).
+1. O administrador faz login e envia o JPEG original da câmera, pelo formulário da tela `/fotos` (ou direto em `POST /api/photos` com o `access_token`, `Authorization: Bearer ...`).
 2. O `vision-service` valida o token e o papel `admin`, lê a data/hora do EXIF e grava o arquivo no SeaweedFS (credencial de escrita).
 3. O YOLOv8 procura `cup`, `vase` e `potted plant`. Se encontrar, o Tesseract lê o texto de cada objeto.
 4. A data/hora, as detecções e o texto lido são gravados no PostgreSQL (`metadados`). A análise roda **uma única vez**; a consulta não reprocessa.
-5. O cliente (qualquer usuário autenticado) consulta `GET /api/photos?from=...&to=...` e baixa as imagens em `GET /api/photos/{id}/image` (o serviço lê o SeaweedFS com a credencial somente leitura).
+5. O cliente (qualquer usuário autenticado) escolhe o período na tela `/fotos`, que consulta `GET /api/photos?from=...&to=...` e baixa as imagens em `GET /api/photos/{id}/image` (o serviço lê o SeaweedFS com a credencial somente leitura).
 
 Para mais detalhes sobre os endpoints e contratos, consulte [docs/vision-service.md](docs/vision-service.md).
 
@@ -64,6 +66,7 @@ Para mais detalhes sobre os endpoints e contratos, consulte [docs/vision-service
 
 - **Docker** e **Docker Compose**
 - **.NET SDK 10** (ou **OpenSSL**) para gerar o certificado HTTPS de desenvolvimento
+- **Python 3** (opcional), apenas para os scripts em `scripts/` (`test_s3.py` e `seed_influx.py`)
 
 ---
 
@@ -115,35 +118,57 @@ Após a inicialização, os serviços estarão disponíveis nos seguintes endere
 - **InfluxDB:** `http://localhost:8086` (somente localhost)
 - **SeaweedFS (S3):** `http://localhost:8333` (somente localhost)
 - **VisionService:** sem porta no host; acesse via `http://localhost:3000/api/photos`
+- **Tela de fotos:** `http://localhost:3000/fotos` (também pelo botão **Ver fotos** no painel)
 
 **Credenciais iniciais do administrador (criadas automaticamente via seed):**
 - **E-mail:** `admin@authservice.local` (definido por `ADMIN_SEED_EMAIL`)
 - **Senha:** `AdminPassword123!` (definida por `ADMIN_SEED_PASSWORD`)
 
-### 4. Testar o serviço de visão
+### 4. Testar o sistema
 
-1. **Permissões do SeaweedFS** (writer grava, reader só lê):
+**1. Conferir os contêineres**
 
 ```bash
-python3 -m venv /tmp/s3test && /tmp/s3test/bin/pip install -q boto3
-/tmp/s3test/bin/python scripts/test_s3.py
+docker compose ps                    # todos Up; postgres, influxdb e seaweedfs "healthy"
+docker compose logs vision-service   # deve terminar em "Application startup complete"
 ```
 
-2. **Dados fictícios no InfluxDB** (opcional, só para desenvolvimento):
+**2. Login e papéis**
+- Entre em `http://localhost:3000` como administrador (`admin@authservice.local`). O **Perfil** deve aparecer como `admin`.
+- Em uma janela anônima, crie uma conta em `/register` e entre. O perfil deve ser `user`.
+
+**3. Fotos pela interface (`/fotos`)**
+
+| Quem | O que fazer | Resultado esperado |
+| :--- | :--- | :--- |
+| `admin` | Enviar um JPEG original da câmera (com copo, vaso ou vaso com planta; texto grande e escuro) | "Foto enviada e analisada", e a foto aparece na lista com os objetos e o texto lido |
+| `admin` | Clicar na foto | Abre ampliada, com as caixas do YOLO |
+| `user` | Abrir `/fotos` | Vê as fotos, **sem** o formulário de envio |
+| qualquer | Mudar o período e clicar em **Buscar** | A lista muda conforme as datas |
+
+**4. Permissões do SeaweedFS**
+
+```bash
+python3 -m venv .venv-s3 && .venv-s3/bin/pip install -q boto3
+.venv-s3/bin/python scripts/test_s3.py
+```
+
+Esperado: `writer` grava OK, `reader` lê OK e `reader` grava com `AccessDenied`.
+
+**5. Dados fictícios no InfluxDB** (opcional, só para desenvolvimento)
 
 ```bash
 python3 scripts/seed_influx.py --days 7
 ```
 
-3. **Token de administrador:** abra `http://localhost:3000`, faça login com o administrador e, nas ferramentas de desenvolvedor do navegador, copie o `access_token` guardado em *Application → Local Storage* (chave `oidc.user:...`).
+Veja os dados em `http://localhost:8086` (**Data Explorer**, bucket `horticultura`). Os dados da avaliação são os reais, do InfluxDB do professor.
+
+**6. API pelo terminal** (equivale à interface; útil para o Bruno)
+
+Copie o `access_token` nas ferramentas do navegador (*Application → Local Storage*, chave `oidc.user:...`):
 
 ```bash
 TOKEN="cole_o_access_token_aqui"
-```
-
-4. **Enviar, listar e baixar fotos** (use o JPEG original da câmera, com texto grande e escuro no objeto):
-
-```bash
 curl -H "Authorization: Bearer $TOKEN" -F "file=@foto.jpg;type=image/jpeg" http://localhost:3000/api/photos
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:3000/api/photos?from=2026-11-01T00:00:00Z&to=2026-12-31T23:59:59Z"
 curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/photos/<id>/image -o foto-baixada.jpg
@@ -155,17 +180,22 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/photos/<id>/ima
 | Envio com token de `user` | `403` |
 | Envio sem token | `401` |
 | Envio de PNG ou print | `415` |
-| JPEG sem EXIF (ex.: WhatsApp) | `400` |
+| JPEG sem EXIF (ex.: foto do WhatsApp) | `400` |
 | Foto sem copo nem vaso | `201`, `detections: []` e `ocr_executed: false` |
+| Período com `to` anterior a `from` | `400` |
 
-5. **Testes automatizados** (sem Docker; YOLO, SeaweedFS e PostgreSQL simulados):
+**7. Conferir os metadados no banco**
+
+```bash
+docker compose exec postgres psql -U metadados_app -d metadados -c "select f.capturada_em, a.status, a.ocr_executado, a.texto_ocr from fotos.fotos f join fotos.analises a on a.foto_id = f.id order by f.capturada_em;"
+```
+
+**8. Testes automatizados do serviço de visão** (sem Docker; YOLO, SeaweedFS e PostgreSQL simulados)
 
 ```bash
 pip install fastapi python-multipart pillow "PyJWT[crypto]" boto3 "psycopg[binary]" httpx pytest
 pytest tests
 ```
-
-Em caso de erro, comece por `docker compose logs vision-service`.
 
 ### 5. Parar os containers
 
@@ -173,8 +203,34 @@ Em caso de erro, comece por `docker compose logs vision-service`.
 docker compose down
 ```
 
-Para remover também o volume de dados do PostgreSQL:
+Para remover também os volumes (**apaga** os dados do PostgreSQL, do InfluxDB e as fotos do SeaweedFS):
 
 ```bash
 docker compose down -v
 ```
+
+---
+
+## Problemas comuns
+
+| Sintoma | Causa provável e solução |
+| :--- | :--- |
+| `ports are not available ... 8080 ... address already in use` | Outro programa (por exemplo, o Tomcat) usa a porta. Pare-o ou mude `AUTH_SERVICE_PORT` no `.env`. Dentro da rede do Docker, a porta interna continua `8080`. |
+| `seaweedfs is unhealthy` | Veja `docker compose logs seaweedfs`. O *healthcheck* tolera cerca de 2 minutos de partida (`retries` e `start_period`). |
+| `NoSuchBucket` no `test_s3.py` | O bucket `fotos` ainda não foi criado. Ele é criado alguns segundos depois do início do `seaweedfs`; confira `docker compose logs seaweedfs`. |
+| Erro de tabela `fotos.fotos` inexistente no `vision-service` | O Postgres já existia antes do banco `metadados`. Rode `docker compose down -v` (apaga os dados) e suba de novo. |
+| `401` ao consultar ou enviar fotos | O `access_token` expirou. Copie outro, ou use a interface, que renova a sessão sozinha. |
+| `403` ao enviar foto | O usuário não é `admin`. |
+| `400` ao enviar foto | O JPEG não tem data/hora no EXIF. Envie o original da câmera, não print nem foto recebida pelo WhatsApp. |
+
+---
+
+## Estado atual e próximos passos
+
+**Pronto:** autenticação (OAuth 2.0 / OIDC com papéis `admin` e `user`), infraestrutura de dados (InfluxDB, SeaweedFS com credenciais separadas e PostgreSQL com banco de metadados), serviço de visão (EXIF, YOLOv8, Tesseract) e tela de fotos com envio e consulta por período.
+
+**Pendente:**
+- Serviço de dados do InfluxDB (`GET /api/readings`) com token somente leitura, e a exibição das leituras do sensor na tela.
+- Mostrar, junto de cada foto, a leitura do sensor mais próxima no horário.
+- Coleção do Bruno com os testes da API.
+- Ensaio em outro computador, a partir de um clone limpo do repositório.
