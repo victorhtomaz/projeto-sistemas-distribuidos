@@ -1,4 +1,5 @@
 import { UserManager, WebStorageStateStore } from 'oidc-client-ts';
+import { ApiError } from '../utils/errors.js';
 
 const CLIENT_ID = 'web-client';
 const OIDC_SCOPE = 'openid email profile offline_access';
@@ -95,6 +96,13 @@ export async function refreshAccessToken({ force = false } = {}) {
     inFlightRefresh = withCrossTabLock(async () => {
       const currentUser = await userManager.getUser();
       if (!currentUser?.refresh_token) {
+        if (currentUser && !currentUser.expired) {
+          throw new ApiError({
+            status: 0,
+            title: 'Renovação indisponível',
+            detail: 'Esta sessão não suporta renovação automática.',
+          });
+        }
         await userManager.removeUser();
         return null;
       }

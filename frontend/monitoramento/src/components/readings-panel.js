@@ -2,12 +2,13 @@ import { createAlertBanner } from './alert-banner.js';
 import { createReadingsChartGrid } from './readings-chart.js';
 import { createReadingsSummaryCards } from './readings-summary-cards.js';
 import { createReadingsTable } from './readings-table.js';
+import { createChartsSkeleton, createSummaryCardsSkeleton } from './skeleton.js';
 
 /**
  * Painel de leituras de um período (espelha a interface de createPhotosPanel).
  * A página define o período e chama setLoading / setReadings / setError / dispose.
  */
-export function createReadingsPanel() {
+export function createReadingsPanel({ onRetry = null, onExpandPeriod = null } = {}) {
   const section = document.createElement('section');
   section.dataset.js = 'readings-panel';
   section.className = 'space-y-4';
@@ -21,7 +22,7 @@ export function createReadingsPanel() {
 
   const count = document.createElement('p');
   count.dataset.js = 'readings-panel-count';
-  count.className = 'text-sm text-ink-muted dark:text-slate-400';
+  count.className = 'text-sm tabular-nums text-ink-muted dark:text-slate-400';
 
   header.append(title, count);
 
@@ -45,10 +46,10 @@ export function createReadingsPanel() {
   function setLoading() {
     clearContent();
     count.textContent = '';
-    const text = document.createElement('p');
-    text.className = 'py-6 text-sm text-ink-muted dark:text-slate-400';
-    text.textContent = 'Carregando leituras…';
-    stateSlot.replaceChildren(text);
+    const skeletonWrap = document.createElement('div');
+    skeletonWrap.className = 'space-y-6';
+    skeletonWrap.append(createSummaryCardsSkeleton(), createChartsSkeleton());
+    stateSlot.replaceChildren(skeletonWrap);
   }
 
   function setError(error) {
@@ -59,6 +60,7 @@ export function createReadingsPanel() {
         variant: 'error',
         title: error?.title || 'Falha ao carregar as leituras',
         detail: error?.detail || 'Não foi possível consultar os dados dos sensores.',
+        action: onRetry ? { label: 'Tentar novamente', onClick: onRetry } : null,
       })
     );
   }
@@ -68,11 +70,27 @@ export function createReadingsPanel() {
 
     if (items.length === 0) {
       clearContent();
-      const empty = document.createElement('p');
-      empty.className =
-        'rounded-2xl border border-dashed border-border-input p-8 text-center text-sm text-ink-muted dark:border-border-input-dark dark:text-slate-400';
-      empty.textContent = 'Nenhuma leitura neste período.';
-      stateSlot.replaceChildren(empty);
+      const emptyBox = document.createElement('div');
+      emptyBox.className =
+        'space-y-3 rounded-2xl border border-dashed border-border-input p-8 text-center dark:border-border-input-dark';
+
+      const emptyText = document.createElement('p');
+      emptyText.className = 'text-sm text-ink-muted dark:text-slate-400';
+      emptyText.textContent = 'Nenhuma leitura registrada neste período.';
+      emptyBox.appendChild(emptyText);
+
+      if (onExpandPeriod) {
+        const expandBtn = document.createElement('button');
+        expandBtn.type = 'button';
+        expandBtn.dataset.js = 'readings-expand-period';
+        expandBtn.className =
+          'inline-flex h-9 items-center justify-center rounded-xl border border-border-input bg-surface px-3.5 text-xs font-medium text-ink transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-border-input-dark dark:bg-surface-dark dark:text-slate-200 dark:hover:bg-canvas-dark';
+        expandBtn.textContent = 'Ampliar para 30 dias';
+        expandBtn.addEventListener('click', onExpandPeriod);
+        emptyBox.appendChild(expandBtn);
+      }
+
+      stateSlot.replaceChildren(emptyBox);
       return;
     }
 

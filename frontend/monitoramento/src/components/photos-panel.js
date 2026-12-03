@@ -2,12 +2,13 @@ import { clearPhotoImageCache } from '../services/photos-api.js';
 import { createAlertBanner } from './alert-banner.js';
 import { createPhotoCard, loadCardImage } from './photo-card.js';
 import { createPhotoDetailDialog } from './photo-detail-dialog.js';
+import { createPhotosGridSkeleton } from './skeleton.js';
 
 /**
  * Lista de fotos de um período (componente do módulo de visão).
  * A página que o usa decide o período e chama setLoading / setPhotos / setError.
  */
-export function createPhotosPanel() {
+export function createPhotosPanel({ onRetry = null, onExpandPeriod = null } = {}) {
   let photos = [];
   let observer = null;
 
@@ -24,7 +25,7 @@ export function createPhotosPanel() {
 
   const count = document.createElement('p');
   count.dataset.js = 'photos-count';
-  count.className = 'text-sm text-ink-muted dark:text-slate-400';
+  count.className = 'text-sm tabular-nums text-ink-muted dark:text-slate-400';
 
   header.append(title, count);
 
@@ -67,12 +68,22 @@ export function createPhotosPanel() {
     slots.forEach((slot) => observer.observe(slot));
   }
 
+  function openPhotoAt(index) {
+    const photo = photos[index];
+    if (!photo) return;
+    dialog.open(photo, {
+      index,
+      total: photos.length,
+      onNavigate: openPhotoAt,
+    });
+  }
+
   // Delegação de eventos: um único listener para todos os cartões.
   grid.addEventListener('click', (event) => {
     const trigger = event.target.closest('[data-js="open-photo"]');
     if (!trigger) return;
-    const photo = photos.find((item) => item.id === trigger.dataset.photoId);
-    if (photo) dialog.open(photo);
+    const index = photos.findIndex((item) => item.id === trigger.dataset.photoId);
+    if (index >= 0) openPhotoAt(index);
   });
 
   function setLoading() {
@@ -80,10 +91,7 @@ export function createPhotosPanel() {
     photos = [];
     grid.replaceChildren();
     count.textContent = '';
-    const text = document.createElement('p');
-    text.className = 'py-6 text-sm text-ink-muted dark:text-slate-400';
-    text.textContent = 'Carregando fotos…';
-    stateSlot.replaceChildren(text);
+    stateSlot.replaceChildren(createPhotosGridSkeleton(3));
   }
 
   function setError(error) {
@@ -96,6 +104,7 @@ export function createPhotosPanel() {
         variant: 'error',
         title: error?.title || 'Falha ao carregar as fotos',
         detail: error?.detail || 'Não foi possível consultar o serviço de fotos.',
+        action: onRetry ? { label: 'Tentar novamente', onClick: onRetry } : null,
       })
     );
   }
@@ -107,11 +116,28 @@ export function createPhotosPanel() {
     if (items.length === 0) {
       stopObserver();
       grid.replaceChildren();
-      const empty = document.createElement('p');
-      empty.className =
-        'rounded-2xl border border-dashed border-border-input p-8 text-center text-sm text-ink-muted dark:border-border-input-dark dark:text-slate-400';
-      empty.textContent = 'Nenhuma foto neste período.';
-      stateSlot.replaceChildren(empty);
+
+      const emptyBox = document.createElement('div');
+      emptyBox.className =
+        'space-y-3 rounded-2xl border border-dashed border-border-input p-8 text-center dark:border-border-input-dark';
+
+      const emptyText = document.createElement('p');
+      emptyText.className = 'text-sm text-ink-muted dark:text-slate-400';
+      emptyText.textContent = 'Nenhuma foto encontrada neste período.';
+      emptyBox.appendChild(emptyText);
+
+      if (onExpandPeriod) {
+        const expandBtn = document.createElement('button');
+        expandBtn.type = 'button';
+        expandBtn.dataset.js = 'photos-expand-period';
+        expandBtn.className =
+          'inline-flex h-9 items-center justify-center rounded-xl border border-border-input bg-surface px-3.5 text-xs font-medium text-ink transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-border-input-dark dark:bg-surface-dark dark:text-slate-200 dark:hover:bg-canvas-dark';
+        expandBtn.textContent = 'Ampliar para 30 dias';
+        expandBtn.addEventListener('click', onExpandPeriod);
+        emptyBox.appendChild(expandBtn);
+      }
+
+      stateSlot.replaceChildren(emptyBox);
       return;
     }
 

@@ -15,6 +15,17 @@ export function fromDatetimeLocalValue(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/**
+ * Lê o limite superior de um <input type="datetime-local"> de forma inclusiva,
+ * cobrindo todo o minuto selecionado (até 59s 999ms).
+ */
+export function fromDatetimeLocalEndValue(value) {
+  const date = fromDatetimeLocalValue(value);
+  if (!date) return null;
+  date.setSeconds(59, 999);
+  return date;
+}
+
 /** Período terminando agora: '24h', '7d' ou '30d'. */
 export function rangeFromPreset(preset) {
   const hours = PRESET_HOURS[preset] ?? PRESET_HOURS['7d'];

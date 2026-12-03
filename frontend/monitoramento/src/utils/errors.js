@@ -47,7 +47,7 @@ export async function parseApiErrorResponse(response) {
     if (payload.error) {
       return new ApiError({
         status: response.status,
-        title: 'Erro de autenticação OAuth 2.0',
+        title: 'Erro de autenticação',
         detail: payload.error_description || payload.error,
         oauthError: payload.error,
         oauthErrorDescription: payload.error_description || '',

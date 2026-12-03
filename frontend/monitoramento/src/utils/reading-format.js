@@ -69,8 +69,27 @@ export function formatMetricValue(metricKey, value) {
   return metric ? metric.format(value) : String(value ?? '—');
 }
 
+export function sortReadingsByTimestamp(readings) {
+  if (!Array.isArray(readings) || readings.length <= 1) {
+    return Array.isArray(readings) ? [...readings] : [];
+  }
+
+  return [...readings].sort((a, b) => {
+    const msA = Date.parse(a?.timestamp ?? '');
+    const msB = Date.parse(b?.timestamp ?? '');
+    const validA = !Number.isNaN(msA);
+    const validB = !Number.isNaN(msB);
+    if (validA && validB) return msA - msB;
+    if (validA) return -1;
+    if (validB) return 1;
+    return 0;
+  });
+}
+
 export function computeMetricStats(readings, metricKey) {
   let latest = null;
+  let latestTimestamp = null;
+  let latestMs = -Infinity;
   let min = Infinity;
   let max = -Infinity;
   let sum = 0;
@@ -81,7 +100,19 @@ export function computeMetricStats(readings, metricKey) {
     if (typeof value !== 'number' || Number.isNaN(value)) {
       continue;
     }
-    latest = value;
+
+    const tsMs = Date.parse(reading.timestamp ?? '');
+    if (Number.isNaN(tsMs)) {
+      if (latest === null) {
+        latest = value;
+        latestTimestamp = reading.timestamp ?? null;
+      }
+    } else if (tsMs >= latestMs) {
+      latestMs = tsMs;
+      latest = value;
+      latestTimestamp = reading.timestamp;
+    }
+
     if (value < min) min = value;
     if (value > max) max = value;
     sum += value;
@@ -89,11 +120,12 @@ export function computeMetricStats(readings, metricKey) {
   }
 
   if (count === 0) {
-    return { latest: null, average: null, min: null, max: null, count: 0 };
+    return { latest: null, latestTimestamp: null, average: null, min: null, max: null, count: 0 };
   }
 
   return {
     latest,
+    latestTimestamp,
     average: sum / count,
     min,
     max,

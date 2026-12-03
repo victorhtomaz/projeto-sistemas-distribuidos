@@ -11,6 +11,10 @@ const STATUS_TITLES = {
   413: 'Arquivo grande demais',
   415: 'Formato não suportado',
   422: 'Dados inválidos',
+  500: 'Erro interno do serviço',
+  502: 'Serviço indisponível',
+  503: 'Serviço indisponível',
+  504: 'Tempo de resposta esgotado',
 };
 
 /** Cache das imagens já baixadas (id da foto -> Promise<object URL>). */

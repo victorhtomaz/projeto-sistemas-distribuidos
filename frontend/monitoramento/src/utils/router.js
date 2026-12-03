@@ -1,4 +1,6 @@
 import { createAlertBanner } from '../components/alert-banner.js';
+import { createBrandMark } from '../components/brand-mark.js';
+import { setButtonLoading } from '../components/submit-button.js';
 import { renderAccountPage } from '../pages/account-page.js';
 import { renderCallbackPage } from '../pages/callback-page.js';
 import { renderDashboardPage } from '../pages/dashboard-page.js';
@@ -18,43 +20,107 @@ const PROTECTED_ROUTES = new Map([
   ['/conta', renderAccountPage],
 ]);
 
-
 let appContainer = null;
 let currentCleanup = null;
+
+function normalizePathname(pathname) {
+  if (!pathname || pathname === '/') return '/';
+  return pathname.replace(/\/+$/, '') || '/';
+}
 
 async function renderRedirectingToAuthorize(container) {
   document.title = 'Autenticando — Monitoramento';
 
   const main = document.createElement('main');
-  main.className = 'flex min-h-dvh items-center justify-center px-4 py-8';
+  main.id = 'main-content';
+  main.tabIndex = -1;
+  main.className = 'flex min-h-dvh flex-col items-center justify-center px-4 py-8 focus:outline-none';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'w-full max-w-md space-y-6';
+
+  const brandWrap = document.createElement('div');
+  brandWrap.className = 'flex justify-center';
+  brandWrap.appendChild(createBrandMark());
 
   const card = document.createElement('section');
   card.className =
-    'w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-lg dark:border-slate-800 dark:bg-slate-900';
+    'w-full space-y-4 rounded-2xl border border-border-subtle bg-surface p-6 text-center shadow-xs sm:p-8 dark:border-border-subtle-dark dark:bg-surface-dark';
 
-  card.innerHTML = `
-    <div class="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-indigo-100 border-t-indigo-600 dark:border-slate-800 dark:border-t-indigo-400" aria-hidden="true"></div>
-    <h1 class="text-lg font-semibold text-slate-900 dark:text-white">Iniciando autenticação…</h1>
-    <p class="text-sm text-slate-600 dark:text-slate-400">Redirecionando para o provedor OpenID Connect.</p>
-  `;
+  function showLoadingState() {
+    card.replaceChildren();
 
-  main.appendChild(card);
+    const spinner = document.createElement('div');
+    spinner.className =
+      'mx-auto h-10 w-10 animate-spin rounded-full border-4 border-teal-100 border-t-teal-700 dark:border-border-subtle-dark dark:border-t-teal-400';
+    spinner.setAttribute('aria-hidden', 'true');
+
+    const title = document.createElement('h1');
+    title.className = 'text-lg font-semibold text-ink dark:text-white';
+    title.textContent = 'Iniciando autenticação…';
+
+    const desc = document.createElement('p');
+    desc.className = 'text-sm text-ink-muted dark:text-slate-400';
+    desc.textContent = 'Redirecionando para o serviço de acesso. Aguarde um instante.';
+
+    card.append(spinner, title, desc);
+  }
+
+  function showErrorState() {
+    card.replaceChildren();
+
+    const title = document.createElement('h1');
+    title.className = 'text-lg font-semibold text-ink dark:text-white';
+    title.textContent = 'Não foi possível iniciar o acesso';
+
+    const alert = createAlertBanner({
+      variant: 'error',
+      title: 'Serviço de autenticação indisponível',
+      detail: 'Não foi possível conectar ao servidor para validar sua sessão. Tente novamente ou acesse a tela de login.',
+    });
+
+    const actions = document.createElement('div');
+    actions.className = 'flex flex-col gap-2.5 pt-1 sm:flex-row';
+
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.dataset.js = 'retry-authorize-btn';
+    retryBtn.className =
+      'inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-700 dark:hover:bg-teal-600';
+    retryBtn.textContent = 'Tentar novamente';
+    retryBtn.addEventListener('click', async () => {
+      setButtonLoading(retryBtn, true, 'Conectando…', 'Tentar novamente');
+      try {
+        await startLoginRedirect();
+      } catch {
+        setButtonLoading(retryBtn, false, 'Conectando…', 'Tentar novamente');
+      }
+    });
+
+    const loginLink = document.createElement('a');
+    loginLink.href = '/login';
+    loginLink.dataset.js = 'nav-link';
+    loginLink.className =
+      'inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-border-input bg-surface px-4 text-sm font-semibold text-ink transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-border-input-dark dark:bg-surface-dark dark:text-slate-200 dark:hover:bg-canvas-dark';
+    loginLink.textContent = 'Ir para o login';
+
+    actions.append(retryBtn, loginLink);
+    card.append(title, alert, actions);
+  }
+
+  showLoadingState();
+  wrap.append(brandWrap, card);
+  main.appendChild(wrap);
   container.replaceChildren(main);
 
   try {
     await startLoginRedirect();
   } catch {
-    card.replaceChildren(
-      createAlertBanner({
-        variant: 'error',
-        title: 'Erro ao iniciar autorização',
-        detail: 'Não foi possível conectar ao provedor OpenID Connect.',
-      })
-    );
+    showErrorState();
   }
 }
 
-async function renderRoute() {
+async function renderRoute({ focusMain = false } = {}) {
   if (!appContainer) return;
 
   if (typeof currentCleanup === 'function') {
@@ -62,7 +128,7 @@ async function renderRoute() {
     currentCleanup = null;
   }
 
-  const pathname = window.location.pathname;
+  const pathname = normalizePathname(window.location.pathname);
   const routeHelpers = { navigate };
 
   const protectedRenderer = PROTECTED_ROUTES.get(pathname);
@@ -72,38 +138,38 @@ async function renderRoute() {
       return;
     }
     currentCleanup = protectedRenderer(appContainer, routeHelpers) || null;
-    return;
-  }
-
-  if (pathname === '/login') {
+  } else if (pathname === '/login') {
     if (isAuthenticated() && !getReturnUrlParam()) {
       await navigate('/', { replace: true });
       return;
     }
     currentCleanup = renderLoginPage(appContainer, routeHelpers) || null;
-    return;
-  }
-
-  if (pathname === '/register') {
+  } else if (pathname === '/register') {
     if (isAuthenticated() && !getReturnUrlParam()) {
       await navigate('/', { replace: true });
       return;
     }
     currentCleanup = renderRegisterPage(appContainer, routeHelpers) || null;
-    return;
-  }
-
-  if (pathname === '/callback') {
+  } else if (pathname === '/callback') {
     currentCleanup = renderCallbackPage(appContainer, routeHelpers) || null;
-    return;
+  } else {
+    renderNotFoundPage(appContainer);
   }
 
-  renderNotFoundPage(appContainer);
+  if (focusMain) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const mainEl = appContainer.querySelector('main');
+    if (mainEl) {
+      if (!mainEl.hasAttribute('tabindex')) mainEl.tabIndex = -1;
+      mainEl.focus({ preventScroll: true });
+    }
+  }
 }
 
 export async function navigate(to, { replace = false } = {}) {
   const targetUrl = new URL(to, window.location.origin);
-  const nextHref = targetUrl.pathname + targetUrl.search + targetUrl.hash;
+  const normalizedPath = normalizePathname(targetUrl.pathname);
+  const nextHref = normalizedPath + targetUrl.search + targetUrl.hash;
   const currentHref = window.location.pathname + window.location.search + window.location.hash;
 
   if (nextHref !== currentHref) {
@@ -114,7 +180,7 @@ export async function navigate(to, { replace = false } = {}) {
     }
   }
 
-  await renderRoute();
+  await renderRoute({ focusMain: true });
 }
 
 export async function initRouter(container) {
@@ -143,11 +209,11 @@ export async function initRouter(container) {
   });
 
   window.addEventListener('popstate', () => {
-    renderRoute();
+    renderRoute({ focusMain: true });
   });
 
   subscribeAuth((user) => {
-    const pathname = window.location.pathname;
+    const pathname = normalizePathname(window.location.pathname);
     if (!user && PROTECTED_ROUTES.has(pathname)) {
       navigate('/login', { replace: true });
     } else if (user && (pathname === '/login' || pathname === '/register') && !getReturnUrlParam()) {

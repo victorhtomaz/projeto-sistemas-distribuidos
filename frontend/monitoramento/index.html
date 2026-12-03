@@ -4,7 +4,23 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Monitoramento</title>
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('monitoramento.theme');
+          var dark =
+            pref === 'dark' ||
+            (pref !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', Boolean(dark));
+        } catch (e) {
+          // Ignora indisponibilidade de storage.
+        }
+      })();
+    </script>
   </head>
   <body class="min-h-dvh bg-canvas text-ink dark:bg-canvas-dark dark:text-slate-100 antialiased selection:bg-teal-600 selection:text-white">
     <div id="app" class="min-h-dvh"></div>

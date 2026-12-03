@@ -77,7 +77,9 @@ export function renderAccountPage(container, { navigate }) {
     }
   }
 
+  const initialUser = getAuthState();
   const header = createAppHeader({ onLogout: handleLogout, currentPath: '/conta' });
+  header.setUser({ name: initialUser?.profile?.name, email: initialUser?.profile?.email });
   const profileCard = createUserProfileCard({
     onReload: () => {
       feedbackSlot.replaceChildren();
@@ -103,7 +105,9 @@ export function renderAccountPage(container, { navigate }) {
   heading.append(title, subtitle);
 
   const main = document.createElement('main');
-  main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-10';
+  main.id = 'main-content';
+  main.tabIndex = -1;
+  main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 focus:outline-none sm:px-6 sm:py-10';
 
   const grid = document.createElement('div');
   grid.className = 'grid grid-cols-1 gap-6 lg:grid-cols-3';
@@ -133,5 +137,6 @@ export function renderAccountPage(container, { navigate }) {
     disposed = true;
     window.clearInterval(timerId);
     unsubscribe();
+    header.dispose();
   };
 }

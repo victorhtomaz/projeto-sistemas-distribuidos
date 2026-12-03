@@ -1,15 +1,9 @@
-import { createAlertBanner } from '../components/alert-banner.js';
 import { createAppHeader } from '../components/app-header.js';
+import { createPeriodFilterForm } from '../components/period-filter-form.js';
 import { createReadingsPanel } from '../components/readings-panel.js';
 import { logout } from '../services/auth-api.js';
 import { listReadings } from '../services/readings-api.js';
 import { getAuthState } from '../state/auth-store.js';
-import { fromDatetimeLocalValue, rangeFromPreset, toDatetimeLocalValue } from '../utils/period.js';
-
-const INPUT_CLASS =
-  'h-10 w-full rounded-xl border border-border-input bg-surface px-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-border-input-dark dark:bg-canvas-dark dark:text-slate-100';
-const GHOST_BTN_CLASS =
-  'inline-flex h-9 items-center justify-center rounded-xl border border-border-input px-3.5 text-xs font-medium text-ink transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-border-input-dark dark:text-slate-200 dark:hover:bg-canvas-dark';
 
 const WINDOW_OPTIONS = [
   ['', 'Detalhado'],
@@ -18,14 +12,6 @@ const WINDOW_OPTIONS = [
   ['6h', '6 horas'],
   ['1d', '1 dia'],
 ];
-
-function createField(labelText, inputElement) {
-  const label = document.createElement('label');
-  label.className = 'block space-y-1 text-xs font-medium text-ink-muted dark:text-slate-400';
-  label.textContent = labelText;
-  label.appendChild(inputElement);
-  return label;
-}
 
 export function renderReadingsPage(container, { navigate }) {
   document.title = 'Leituras — Monitoramento';
@@ -43,144 +29,72 @@ export function renderReadingsPage(container, { navigate }) {
   const header = createAppHeader({ onLogout: handleLogout, currentPath: '/leituras' });
   header.setUser({ name: user?.profile?.name, email: user?.profile?.email });
 
-  const panel = createReadingsPanel();
-  const feedbackSlot = document.createElement('div');
-  feedbackSlot.className = 'empty:hidden';
+  const panel = createReadingsPanel({
+    onRetry: () => filterForm.submitSearch(),
+    onExpandPeriod: () => filterForm.applyPreset('30d', { triggerSearch: true }),
+  });
 
-  const filterForm = document.createElement('form');
-  filterForm.dataset.js = 'readings-filter-form';
-  filterForm.noValidate = true;
-  filterForm.className =
-    'space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs sm:p-6 dark:border-border-subtle-dark dark:bg-surface-dark';
+  const filterForm = createPeriodFilterForm({
+    dataJsPrefix: 'readings',
+    formDataJs: 'readings-filter-form',
+    showDevice: true,
+    windowOptions: WINDOW_OPTIONS,
+    onSearch: runSearch,
+  });
 
-  const fromInput = document.createElement('input');
-  fromInput.type = 'datetime-local';
-  fromInput.name = 'from';
-  fromInput.dataset.js = 'readings-from';
-  fromInput.className = INPUT_CLASS;
-
-  const toInput = document.createElement('input');
-  toInput.type = 'datetime-local';
-  toInput.name = 'to';
-  toInput.dataset.js = 'readings-to';
-  toInput.className = INPUT_CLASS;
-
-  const windowSelect = document.createElement('select');
-  windowSelect.name = 'window';
-  windowSelect.dataset.js = 'readings-window';
-  windowSelect.className = INPUT_CLASS;
-  for (const [value, text] of WINDOW_OPTIONS) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = text;
-    windowSelect.appendChild(option);
-  }
-
-  const deviceInput = document.createElement('input');
-  deviceInput.type = 'text';
-  deviceInput.name = 'device';
-  deviceInput.placeholder = 'Todos os sensores';
-  deviceInput.dataset.js = 'readings-device';
-  deviceInput.className = INPUT_CLASS;
-
-  const fieldsGrid = document.createElement('div');
-  fieldsGrid.className = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4';
-  fieldsGrid.append(
-    createField('De', fromInput),
-    createField('Até', toInput),
-    createField('Agrupamento', windowSelect),
-    createField('Sensor (opcional)', deviceInput)
-  );
-
-  const presets = document.createElement('div');
-  presets.className = 'flex flex-wrap items-center gap-2';
-  for (const [preset, label] of [['24h', 'Últimas 24 h'], ['7d', '7 dias'], ['30d', '30 dias']]) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.dataset.js = 'period-preset';
-    btn.dataset.preset = preset;
-    btn.className = GHOST_BTN_CLASS;
-    btn.textContent = label;
-    presets.appendChild(btn);
-  }
-
-  const searchBtn = document.createElement('button');
-  searchBtn.type = 'submit';
-  searchBtn.dataset.js = 'readings-search';
-  searchBtn.className =
-    'inline-flex h-9 items-center justify-center rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white transition hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-600 dark:hover:bg-teal-500 dark:focus-visible:ring-offset-surface-dark';
-  searchBtn.textContent = 'Buscar';
-  presets.appendChild(searchBtn);
-
-  filterForm.append(fieldsGrid, presets);
-
-  function setPeriod({ from, to }) {
-    fromInput.value = toDatetimeLocalValue(from);
-    toInput.value = toDatetimeLocalValue(to);
-  }
-
-  async function search() {
-    const from = fromDatetimeLocalValue(fromInput.value);
-    const to = fromDatetimeLocalValue(toInput.value);
-
-    if (!from || !to || to < from) {
-      feedbackSlot.replaceChildren(
-        createAlertBanner({
-          variant: 'error',
-          title: 'Período inválido',
-          detail: 'Informe as duas datas, com o início anterior ao fim.',
-        })
-      );
-      return;
-    }
-
-    feedbackSlot.replaceChildren();
+  async function runSearch({ from, to, device, window: windowSize }) {
     const current = ++requestId;
-    searchBtn.disabled = true;
+    filterForm.setLoading(true);
     panel.setLoading();
 
     try {
       const payload = await listReadings({
         from,
         to,
-        device: deviceInput.value,
-        window: windowSelect.value,
+        device,
+        window: windowSize,
       });
       const readings = Array.isArray(payload?.readings) ? payload.readings : [];
-      if (!disposed && current === requestId) panel.setReadings(readings);
+      if (!disposed && current === requestId) {
+        filterForm.updateDeviceSuggestions(readings);
+        panel.setReadings(readings);
+      }
     } catch (error) {
       if (!disposed && current === requestId) panel.setError(error);
     } finally {
-      if (!disposed && current === requestId) searchBtn.disabled = false;
+      if (!disposed && current === requestId) filterForm.setLoading(false);
     }
   }
 
-  filterForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    search();
-  });
+  const heading = document.createElement('div');
+  heading.className = 'space-y-1';
 
-  filterForm.addEventListener('click', (event) => {
-    const btn = event.target.closest('[data-js="period-preset"]');
-    if (!btn) return;
-    setPeriod(rangeFromPreset(btn.dataset.preset));
-    search();
-  });
+  const title = document.createElement('h1');
+  title.className = 'text-xl font-semibold text-ink dark:text-white';
+  title.textContent = 'Leituras';
+
+  const subtitle = document.createElement('p');
+  subtitle.className = 'text-sm text-ink-muted dark:text-slate-400';
+  subtitle.textContent = 'Evolução temporal, resumo estatístico e histórico completo dos sensores.';
+
+  heading.append(title, subtitle);
 
   const main = document.createElement('main');
-  main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-10';
-  main.append(feedbackSlot, filterForm, panel.element);
+  main.id = 'main-content';
+  main.tabIndex = -1;
+  main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 focus:outline-none sm:px-6 sm:py-10';
+  main.append(heading, filterForm.element, panel.element);
 
   const page = document.createElement('div');
   page.className = 'min-h-dvh bg-canvas dark:bg-canvas-dark';
   page.append(header.element, main);
   container.replaceChildren(page);
 
-  setPeriod(rangeFromPreset('24h'));
-  search();
+  filterForm.applyPreset('24h', { triggerSearch: true });
 
   return () => {
     disposed = true;
     panel.dispose();
+    header.dispose();
   };
 }

@@ -18,7 +18,7 @@ const STATUS_STYLES = {
     className: 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200',
   },
   erro: {
-    label: 'Falha na análise',
+    label: 'Falha',
     className: 'bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200',
   },
 };
@@ -55,10 +55,10 @@ export function describeOcr(photo) {
     return { text: 'Análise em andamento…', muted: true };
   }
   if (!photo.ocr_executed) {
-    return { text: 'Nenhum objeto encontrado; o OCR não foi executado.', muted: true };
+    return { text: 'Nenhum objeto de interesse encontrado na imagem.', muted: true };
   }
   if (!photo.ocr_text) {
-    return { text: 'Objeto encontrado, mas nenhum texto legível.', muted: true };
+    return { text: 'Objeto identificado, sem texto legível.', muted: true };
   }
   return { text: photo.ocr_text, muted: false };
 }

@@ -7,7 +7,10 @@ const STATUS_TITLES = {
   400: 'Requisição inválida',
   401: 'Sessão expirada',
   403: 'Acesso negado',
+  500: 'Erro interno do serviço',
   502: 'Serviço indisponível',
+  503: 'Serviço indisponível',
+  504: 'Tempo de resposta esgotado',
 };
 
 async function toApiError(response) {

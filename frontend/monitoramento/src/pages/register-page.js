@@ -159,6 +159,12 @@ export function renderRegisterPage(container, { navigate }) {
       if (clientErrors.email) setFieldError(emailField.wrapper, clientErrors.email);
       if (clientErrors.password) setFieldError(passwordField.wrapper, clientErrors.password);
       if (clientErrors.confirmPassword) setFieldError(confirmField.wrapper, clientErrors.confirmPassword);
+      const firstInvalid =
+        (clientErrors.name && nameField.input) ||
+        (clientErrors.email && emailField.input) ||
+        (clientErrors.password && passwordField.input) ||
+        confirmField.input;
+      firstInvalid.focus();
       return;
     }
 

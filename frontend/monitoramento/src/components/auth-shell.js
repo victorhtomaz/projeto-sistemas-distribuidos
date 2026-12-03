@@ -2,7 +2,9 @@ import { createBrandMark } from './brand-mark.js';
 
 export function createAuthShell({ title, subtitle, alertSlot, formEl, footerEl }) {
   const main = document.createElement('main');
-  main.className = 'flex min-h-dvh flex-col items-center justify-center px-4 py-10 sm:px-6';
+  main.id = 'main-content';
+  main.tabIndex = -1;
+  main.className = 'flex min-h-dvh flex-col items-center justify-center px-4 py-10 focus:outline-none sm:px-6';
 
   const container = document.createElement('div');
   container.className = 'w-full max-w-md space-y-6';

@@ -1,32 +1,12 @@
-import { createAlertBanner } from '../components/alert-banner.js';
 import { createAppHeader } from '../components/app-header.js';
-import { createPhotosPanel } from '../components/photos-panel.js';
+import { createPeriodFilterForm } from '../components/period-filter-form.js';
 import { createPhotoUploadForm } from '../components/photo-upload-form.js';
+import { createPhotosPanel } from '../components/photos-panel.js';
 import { logout } from '../services/auth-api.js';
 import { listPhotos, uploadPhoto } from '../services/photos-api.js';
 import { getAuthState } from '../state/auth-store.js';
 import { isAdminUser } from '../utils/format.js';
-import { fromDatetimeLocalValue, rangeFromPreset, toDatetimeLocalValue } from '../utils/period.js';
-
-const INPUT_CLASS =
-  'h-10 w-full rounded-xl border border-border-input bg-surface px-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-border-input-dark dark:bg-canvas-dark dark:text-slate-100';
-const GHOST_BTN_CLASS =
-  'inline-flex h-9 items-center justify-center rounded-xl border border-border-input px-3.5 text-xs font-medium text-ink transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-border-input-dark dark:text-slate-200 dark:hover:bg-canvas-dark';
-
-function createLabeledInput(label, name) {
-  const wrap = document.createElement('label');
-  wrap.className = 'block space-y-1 text-xs font-medium text-ink-muted dark:text-slate-400';
-  wrap.textContent = label;
-
-  const input = document.createElement('input');
-  input.type = 'datetime-local';
-  input.name = name;
-  input.dataset.js = `period-${name}`;
-  input.className = INPUT_CLASS;
-
-  wrap.appendChild(input);
-  return { wrap, input };
-}
+import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../utils/period.js';
 
 export function renderPhotosPage(container, { navigate }) {
   document.title = 'Fotos — Monitoramento';
@@ -44,68 +24,20 @@ export function renderPhotosPage(container, { navigate }) {
   const header = createAppHeader({ onLogout: handleLogout, currentPath: '/fotos' });
   header.setUser({ name: user?.profile?.name, email: user?.profile?.email });
 
-  const panel = createPhotosPanel();
-  const feedbackSlot = document.createElement('div');
-  feedbackSlot.className = 'empty:hidden';
+  const panel = createPhotosPanel({
+    onRetry: () => filterForm.submitSearch(),
+    onExpandPeriod: () => filterForm.applyPreset('30d', { triggerSearch: true }),
+  });
 
-  // --- período ---------------------------------------------------------
-  const periodForm = document.createElement('form');
-  periodForm.dataset.js = 'period-form';
-  periodForm.noValidate = true;
-  periodForm.className =
-    'space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs sm:p-6 dark:border-border-subtle-dark dark:bg-surface-dark';
+  const filterForm = createPeriodFilterForm({
+    dataJsPrefix: 'period',
+    formDataJs: 'period-form',
+    onSearch: runSearch,
+  });
 
-  const fromField = createLabeledInput('De', 'from');
-  const toField = createLabeledInput('Até', 'to');
-
-  const fields = document.createElement('div');
-  fields.className = 'grid grid-cols-1 gap-3 sm:grid-cols-2';
-  fields.append(fromField.wrap, toField.wrap);
-
-  const presets = document.createElement('div');
-  presets.className = 'flex flex-wrap items-center gap-2';
-  for (const [preset, label] of [['24h', 'Últimas 24 h'], ['7d', '7 dias'], ['30d', '30 dias']]) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.dataset.js = 'period-preset';
-    btn.dataset.preset = preset;
-    btn.className = GHOST_BTN_CLASS;
-    btn.textContent = label;
-    presets.appendChild(btn);
-  }
-
-  const searchBtn = document.createElement('button');
-  searchBtn.type = 'submit';
-  searchBtn.dataset.js = 'period-search';
-  searchBtn.className =
-    'inline-flex h-9 items-center justify-center rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white transition hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 dark:bg-teal-600 dark:hover:bg-teal-500 dark:focus-visible:ring-offset-surface-dark';
-  searchBtn.textContent = 'Buscar';
-  presets.appendChild(searchBtn);
-
-  periodForm.append(fields, presets);
-
-  function setPeriod({ from, to }) {
-    fromField.input.value = toDatetimeLocalValue(from);
-    toField.input.value = toDatetimeLocalValue(to);
-  }
-
-  async function search() {
-    const from = fromDatetimeLocalValue(fromField.input.value);
-    const to = fromDatetimeLocalValue(toField.input.value);
-
-    if (!from || !to || to < from) {
-      feedbackSlot.replaceChildren(
-        createAlertBanner({
-          variant: 'error',
-          title: 'Período inválido',
-          detail: 'Informe as duas datas, com o início anterior ao fim.',
-        })
-      );
-      return;
-    }
-
-    feedbackSlot.replaceChildren();
+  async function runSearch({ from, to }) {
     const current = ++requestId;
+    filterForm.setLoading(true);
     panel.setLoading();
 
     try {
@@ -113,62 +45,83 @@ export function renderPhotosPage(container, { navigate }) {
       if (!disposed && current === requestId) panel.setPhotos(photos);
     } catch (error) {
       if (!disposed && current === requestId) panel.setError(error);
+    } finally {
+      if (!disposed && current === requestId) filterForm.setLoading(false);
     }
   }
-
-  periodForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    search();
-  });
-
-  periodForm.addEventListener('click', (event) => {
-    const btn = event.target.closest('[data-js="period-preset"]');
-    if (!btn) return;
-    setPeriod(rangeFromPreset(btn.dataset.preset));
-    search();
-  });
 
   // --- envio (somente admin) -------------------------------------------
   async function handleUpload(file) {
     const photo = await uploadPhoto(file);
+    if (disposed) return photo;
 
     // Garante que a foto enviada apareça: amplia o período se ela ficar de fora.
     const captured = new Date(photo.captured_at);
-    const from = fromDatetimeLocalValue(fromField.input.value) ?? captured;
-    const to = fromDatetimeLocalValue(toField.input.value) ?? captured;
+    const from = fromDatetimeLocalValue(filterForm.fromInput.value) ?? captured;
+    const to = fromDatetimeLocalValue(filterForm.toInput.value) ?? captured;
+
+    let nextFrom = from;
+    let nextTo = to;
+    let changed = false;
+
     if (captured < from) {
       const startOfDay = new Date(captured);
       startOfDay.setHours(0, 0, 0, 0);
-      fromField.input.value = toDatetimeLocalValue(startOfDay);
+      nextFrom = startOfDay;
+      changed = true;
     }
     if (captured > to) {
-      toField.input.value = toDatetimeLocalValue(new Date(captured.getTime() + 60 * 1000));
+      nextTo = new Date(captured.getTime() + 60 * 1000);
+      changed = true;
     }
 
-    search();
+    if (changed) {
+      filterForm.setPeriod({ from: nextFrom, to: nextTo }, null);
+      filterForm.fromInput.value = toDatetimeLocalValue(nextFrom);
+      filterForm.toInput.value = toDatetimeLocalValue(nextTo);
+    }
+
+    filterForm.submitSearch();
     return photo;
   }
 
-  // --- montagem --------------------------------------------------------
-  const main = document.createElement('main');
-  main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-10';
-  main.append(feedbackSlot);
+  const heading = document.createElement('div');
+  heading.className = 'space-y-1';
 
+  const title = document.createElement('h1');
+  title.className = 'text-xl font-semibold text-ink dark:text-white';
+  title.textContent = 'Fotos';
+
+  const subtitle = document.createElement('p');
+  subtitle.className = 'text-sm text-ink-muted dark:text-slate-400';
+  subtitle.textContent = 'Galeria de imagens capturadas com detecção de objetos e leitura de texto.';
+
+  heading.append(title, subtitle);
+
+  const main = document.createElement('main');
+  main.id = 'main-content';
+  main.tabIndex = -1;
+  main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 focus:outline-none sm:px-6 sm:py-10';
+  main.appendChild(heading);
+
+  let uploadForm = null;
   if (isAdminUser(user)) {
-    main.appendChild(createPhotoUploadForm({ onUpload: handleUpload }).element);
+    uploadForm = createPhotoUploadForm({ onUpload: handleUpload });
+    main.appendChild(uploadForm.element);
   }
-  main.append(periodForm, panel.element);
+  main.append(filterForm.element, panel.element);
 
   const page = document.createElement('div');
   page.className = 'min-h-dvh bg-canvas dark:bg-canvas-dark';
   page.append(header.element, main);
   container.replaceChildren(page);
 
-  setPeriod(rangeFromPreset('7d'));
-  search();
+  filterForm.applyPreset('7d', { triggerSearch: true });
 
   return () => {
     disposed = true;
     panel.dispose();
+    uploadForm?.dispose();
+    header.dispose();
   };
 }

@@ -22,11 +22,12 @@ const ICONS = {
     '<svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd" /></svg>',
 };
 
-export function createAlertBanner({ variant = 'info', title = '', detail = '' }) {
+export function createAlertBanner({ variant = 'info', title = '', detail = '', action = null }) {
+  const isError = variant === 'error';
   const alert = document.createElement('div');
-  alert.setAttribute('role', 'alert');
-  alert.setAttribute('aria-live', variant === 'error' ? 'assertive' : 'polite');
-  alert.className = `flex items-start gap-3 rounded-xl border px-4 py-3 text-sm text-left ${VARIANT_STYLES[variant] || VARIANT_STYLES.info}`;
+  alert.setAttribute('role', isError ? 'alert' : 'status');
+  alert.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+  alert.className = `flex flex-wrap items-start gap-3 rounded-xl border px-4 py-3 text-sm text-left ${VARIANT_STYLES[variant] || VARIANT_STYLES.info}`;
 
   const iconWrap = document.createElement('span');
   iconWrap.className = `mt-0.5 shrink-0 ${ICON_COLORS[variant] || ICON_COLORS.info}`;
@@ -50,5 +51,17 @@ export function createAlertBanner({ variant = 'info', title = '', detail = '' })
   }
 
   alert.append(iconWrap, content);
+
+  if (action && typeof action.onClick === 'function' && action.label) {
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.dataset.js = 'alert-action-btn';
+    actionBtn.className =
+      'inline-flex h-8 shrink-0 items-center justify-center self-center rounded-lg border border-current/25 bg-white/60 px-3 text-xs font-semibold transition hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:bg-black/20 dark:hover:bg-black/35';
+    actionBtn.textContent = action.label;
+    actionBtn.addEventListener('click', action.onClick);
+    alert.appendChild(actionBtn);
+  }
+
   return alert;
 }
