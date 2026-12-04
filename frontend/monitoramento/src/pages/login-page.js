@@ -143,6 +143,8 @@ export function renderLoginPage(container) {
     if (Object.keys(clientErrors).length > 0) {
       if (clientErrors.email) setFieldError(emailField.wrapper, clientErrors.email);
       if (clientErrors.password) setFieldError(passwordField.wrapper, clientErrors.password);
+      const firstInvalid = clientErrors.email ? emailField.input : passwordField.input;
+      firstInvalid.focus();
       return;
     }
 

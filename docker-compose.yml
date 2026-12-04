@@ -7,12 +7,22 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-auth_service}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-SenhaForte}
+      METADADOS_DB_NAME: ${METADADOS_DB_NAME:-metadados}
+      METADADOS_DB_USER: ${METADADOS_DB_USER:-metadados_app}
+      METADADOS_DB_PASSWORD: ${METADADOS_DB_PASSWORD:-MetadadosSenhaForte123}
+    command:
+      ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50"]
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-auth_service}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-auth_service}",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -66,6 +76,39 @@ services:
     networks:
       - app-network
 
+  influxdb:
+    image: influxdb:2-alpine
+    container_name: influxdb
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_ADMIN_USER:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD:-InfluxSenhaForte123}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-ufrrj}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-horticultura}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_ADMIN_TOKEN:-dev-token-troque-isto}
+      GOMEMLIMIT: 400MiB
+      INFLUXD_STORAGE_CACHE_MAX_MEMORY_SIZE: 134217728
+      INFLUXD_QUERY_CONCURRENCY: 4
+      INFLUXD_LOG_LEVEL: warn
+      INFLUXD_REPORTING_DISABLED: "true"
+    ports:
+      - "127.0.0.1:${INFLUXDB_PORT:-8086}:8086"
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+      - influxdb_config:/etc/influxdb2
+      - ./db/influx:/docker-entrypoint-initdb.d:ro
+      - influxdb_tokens:/tokens
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - app-network
+
   frontend:
     build:
       context: ./frontend/monitoramento
@@ -74,6 +117,8 @@ services:
     restart: unless-stopped
     depends_on:
       - auth-service
+      - vision-service
+      - readings-service
     environment:
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-https://auth-service:8081}
     ports:
@@ -81,8 +126,116 @@ services:
     networks:
       - app-network
 
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: seaweedfs
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      GOMEMLIMIT: 400MiB
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat > /tmp/s3.json <<EOF
+        {
+          "identities": [
+            {
+              "name": "writer",
+              "credentials": [{"accessKey": "${SEAWEEDFS_WRITER_ACCESS_KEY:-writer-key}", "secretKey": "${SEAWEEDFS_WRITER_SECRET_KEY:-writer-secret-troque}"}],
+              "actions": ["Read:${SEAWEEDFS_BUCKET:-fotos}", "Write:${SEAWEEDFS_BUCKET:-fotos}", "List:${SEAWEEDFS_BUCKET:-fotos}", "Tagging:${SEAWEEDFS_BUCKET:-fotos}"]
+            },
+            {
+              "name": "reader",
+              "credentials": [{"accessKey": "${SEAWEEDFS_READER_ACCESS_KEY:-reader-key}", "secretKey": "${SEAWEEDFS_READER_SECRET_KEY:-reader-secret-troque}"}],
+              "actions": ["Read:${SEAWEEDFS_BUCKET:-fotos}", "List:${SEAWEEDFS_BUCKET:-fotos}"]
+            }
+          ]
+        }
+        EOF
+        # Cria o bucket em segundo plano assim que o master e o filer respondem.
+        # (as credenciais do S3 não têm permissão de Admin para criá-lo)
+        (
+          until wget -q --spider http://127.0.0.1:9333/cluster/status; do sleep 2; done
+          until wget -q --spider http://127.0.0.1:8888/; do sleep 2; done
+          sleep 3
+          echo "s3.bucket.create -name ${SEAWEEDFS_BUCKET:-fotos}" | weed shell -master=127.0.0.1:9333 -filer=127.0.0.1:8888
+        ) &
+        exec weed server -dir=/data -master.volumeSizeLimitMB=512 -volume.index=leveldb -filer -s3 -s3.port=8333 -s3.config=/tmp/s3.json
+    ports:
+      - "127.0.0.1:${SEAWEEDFS_S3_PORT:-8333}:8333"
+    volumes:
+      - seaweedfs_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q --spider http://127.0.0.1:9333/cluster/status || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - app-network
+
+  vision-service:
+    build:
+      context: ./services/vision-service
+      dockerfile: Dockerfile
+    container_name: vision-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+    environment:
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_BUCKET: ${SEAWEEDFS_BUCKET:-fotos}
+      S3_WRITE_ACCESS_KEY: ${SEAWEEDFS_WRITER_ACCESS_KEY:-writer-key}
+      S3_WRITE_SECRET_KEY: ${SEAWEEDFS_WRITER_SECRET_KEY:-writer-secret-troque}
+      S3_READ_ACCESS_KEY: ${SEAWEEDFS_READER_ACCESS_KEY:-reader-key}
+      S3_READ_SECRET_KEY: ${SEAWEEDFS_READER_SECRET_KEY:-reader-secret-troque}
+      VISION_DATABASE_URL: postgresql://${METADADOS_DB_USER:-metadados_app}:${METADADOS_DB_PASSWORD:-MetadadosSenhaForte123}@postgres:5432/${METADADOS_DB_NAME:-metadados}
+      AUTH_JWKS_URL: https://auth-service:8081/.well-known/jwks
+      AUTH_JWKS_VERIFY_TLS: ${AUTH_JWKS_VERIFY_TLS:-false}
+      ADMIN_ROLE_NAME: ${ADMIN_ROLE_NAME:-admin}
+      CAPTURE_TZ: ${CAPTURE_TZ:-America/Sao_Paulo}
+    networks:
+      - app-network
+
+  readings-service:
+    build:
+      context: ./services/readings-service
+      dockerfile: Dockerfile
+    container_name: readings-service
+    restart: unless-stopped
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    environment:
+      PORT: 8001
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-ufrrj}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-horticultura}
+      INFLUXDB_MEASUREMENT: ${INFLUXDB_MEASUREMENT:-measurements}
+      INFLUXDB_READ_TOKEN: ${INFLUXDB_READ_TOKEN:-}
+      INFLUXDB_READ_TOKEN_FILE: /tokens/read-token
+      AUTH_JWKS_URL: https://auth-service:8081/.well-known/jwks
+      AUTH_JWKS_VERIFY_TLS: ${AUTH_JWKS_VERIFY_TLS:-false}
+    volumes:
+      - influxdb_tokens:/tokens:ro
+    networks:
+      - app-network
+
 volumes:
   postgres_data:
+  influxdb_data:
+  influxdb_config:
+  influxdb_tokens:
+  seaweedfs_data:
 
 networks:
   app-network:

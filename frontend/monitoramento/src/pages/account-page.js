@@ -7,8 +7,8 @@ import { refreshAccessToken } from '../services/oidc-service.js';
 import { getAuthState, subscribeAuth } from '../state/auth-store.js';
 import { ApiError } from '../utils/errors.js';
 
-export function renderHomePage(container, { navigate }) {
-  document.title = 'Painel — Monitoramento';
+export function renderAccountPage(container, { navigate }) {
+  document.title = 'Conta — Monitoramento';
 
   let disposed = false;
 
@@ -77,7 +77,9 @@ export function renderHomePage(container, { navigate }) {
     }
   }
 
-  const header = createAppHeader({ onLogout: handleLogout });
+  const initialUser = getAuthState();
+  const header = createAppHeader({ onLogout: handleLogout, currentPath: '/conta' });
+  header.setUser({ name: initialUser?.profile?.name, email: initialUser?.profile?.email });
   const profileCard = createUserProfileCard({
     onReload: () => {
       feedbackSlot.replaceChildren();
@@ -89,14 +91,29 @@ export function renderHomePage(container, { navigate }) {
     onLogout: handleLogout,
   });
 
+  const heading = document.createElement('div');
+  heading.className = 'space-y-1';
+
+  const title = document.createElement('h1');
+  title.className = 'text-xl font-semibold text-ink dark:text-white';
+  title.textContent = 'Minha conta';
+
+  const subtitle = document.createElement('p');
+  subtitle.className = 'text-sm text-ink-muted dark:text-slate-400';
+  subtitle.textContent = 'Dados do seu perfil e controle da sessão ativa.';
+
+  heading.append(title, subtitle);
+
   const main = document.createElement('main');
-  main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-10';
+  main.id = 'main-content';
+  main.tabIndex = -1;
+  main.className = 'mx-auto max-w-4xl space-y-6 px-4 py-6 focus:outline-none sm:px-6 sm:py-10';
 
   const grid = document.createElement('div');
   grid.className = 'grid grid-cols-1 gap-6 lg:grid-cols-3';
   grid.append(profileCard.element, sessionCard.element);
 
-  main.append(feedbackSlot, grid);
+  main.append(heading, feedbackSlot, grid);
   page.append(header.element, main);
   container.replaceChildren(page);
 
@@ -120,5 +137,6 @@ export function renderHomePage(container, { navigate }) {
     disposed = true;
     window.clearInterval(timerId);
     unsubscribe();
+    header.dispose();
   };
 }

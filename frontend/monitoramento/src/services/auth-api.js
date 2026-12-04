@@ -61,7 +61,11 @@ async function resolveValidAccessToken() {
     return null;
   }
 
-  if (typeof user.expires_in === 'number' && user.expires_in <= FRESHNESS_THRESHOLD_SEC) {
+  if (
+    user.refresh_token &&
+    typeof user.expires_in === 'number' &&
+    user.expires_in <= FRESHNESS_THRESHOLD_SEC
+  ) {
     user = await refreshAccessToken();
   }
 
@@ -94,8 +98,8 @@ export async function authFetch(url, options = {}) {
   } catch {
     throw new ApiError({
       status: 0,
-      title: 'Serviço de autenticação indisponível.',
-      detail: 'Falha de rede ao consultar o servidor.',
+      title: 'Serviço indisponível',
+      detail: 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.',
     });
   }
 
@@ -112,11 +116,19 @@ export async function authFetch(url, options = {}) {
     const retryHeaders = new Headers(options.headers || {});
     retryHeaders.set('Authorization', `Bearer ${refreshedUser.access_token}`);
 
-    response = await fetch(url, {
-      credentials: 'same-origin',
-      ...options,
-      headers: retryHeaders,
-    });
+    try {
+      response = await fetch(url, {
+        credentials: 'same-origin',
+        ...options,
+        headers: retryHeaders,
+      });
+    } catch {
+      throw new ApiError({
+        status: 0,
+        title: 'Serviço indisponível',
+        detail: 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.',
+      });
+    }
   }
 
   return response;

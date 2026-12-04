@@ -41,3 +41,24 @@ export function decodeJwtPayload(token) {
     return null;
   }
 }
+
+/** Verifica se o usuário autenticado possui o papel `admin` no payload do token. */
+export function isAdminUser(user) {
+  const role = decodeJwtPayload(user?.access_token)?.role;
+  return Array.isArray(role) ? role.includes('admin') : role === 'admin';
+}
+
+const ROLE_LABELS = {
+  admin: 'Administrador',
+  user: 'Usuário',
+};
+
+/** Converte papel (string ou array) para lista de rótulos amigáveis na UI. */
+export function formatRoleLabels(role) {
+  if (!role) return [];
+  const items = Array.isArray(role) ? role : [role];
+  return items
+    .map((item) => String(item ?? '').trim())
+    .filter(Boolean)
+    .map((item) => ROLE_LABELS[item.toLowerCase()] || item);
+}

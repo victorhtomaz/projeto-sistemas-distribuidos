@@ -1,4 +1,6 @@
 import { createAlertBanner } from '../components/alert-banner.js';
+import { createBrandMark } from '../components/brand-mark.js';
+import { setButtonLoading } from '../components/submit-button.js';
 import { completeLoginCallback, startLoginRedirect } from '../services/oidc-service.js';
 import { syncAuthStore } from '../state/auth-store.js';
 
@@ -8,11 +10,20 @@ export function renderCallbackPage(container, { navigate }) {
   let cancelled = false;
 
   const wrapper = document.createElement('main');
-  wrapper.className = 'flex min-h-dvh items-center justify-center px-4 py-8';
+  wrapper.id = 'main-content';
+  wrapper.tabIndex = -1;
+  wrapper.className = 'flex min-h-dvh flex-col items-center justify-center px-4 py-8 focus:outline-none';
+
+  const shell = document.createElement('div');
+  shell.className = 'w-full max-w-md space-y-6';
+
+  const brandWrap = document.createElement('div');
+  brandWrap.className = 'flex justify-center';
+  brandWrap.appendChild(createBrandMark());
 
   const card = document.createElement('section');
   card.className =
-    'w-full max-w-md space-y-5 rounded-2xl border border-border-subtle bg-surface p-6 text-center shadow-xs sm:p-8 dark:border-border-subtle-dark dark:bg-surface-dark';
+    'w-full space-y-5 rounded-2xl border border-border-subtle bg-surface p-6 text-center shadow-xs sm:p-8 dark:border-border-subtle-dark dark:bg-surface-dark';
 
   const spinnerBox = document.createElement('div');
   spinnerBox.className = 'flex flex-col items-center gap-4 py-4';
@@ -29,26 +40,46 @@ export function renderCallbackPage(container, { navigate }) {
 
   spinnerBox.append(heading, subtext);
   card.appendChild(spinnerBox);
-  wrapper.appendChild(card);
+  shell.append(brandWrap, card);
+  wrapper.appendChild(shell);
   container.replaceChildren(wrapper);
 
   function showError(title, detail) {
     if (cancelled) return;
     card.replaceChildren();
 
-    const alert = createAlertBanner({ variant: 'error', title, detail });
+    const errorHeading = document.createElement('h1');
+    errorHeading.className = 'text-lg font-semibold text-ink dark:text-white';
+    errorHeading.textContent = 'Não foi possível concluir o acesso';
+
+    const alertSlot = document.createElement('div');
+    alertSlot.appendChild(createAlertBanner({ variant: 'error', title, detail }));
 
     const actions = document.createElement('div');
-    actions.className = 'flex flex-col gap-2.5 pt-2 sm:flex-row';
+    actions.className = 'flex flex-col gap-2.5 pt-1 sm:flex-row';
 
     const retryBtn = document.createElement('button');
     retryBtn.type = 'button';
     retryBtn.dataset.js = 'retry-oidc-btn';
     retryBtn.className =
-      'inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white transition hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-600 dark:hover:bg-teal-500';
+      'inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-700 dark:hover:bg-teal-600';
     retryBtn.textContent = 'Tentar novamente';
-    retryBtn.addEventListener('click', () => {
-      startLoginRedirect();
+    retryBtn.addEventListener('click', async () => {
+      setButtonLoading(retryBtn, true, 'Conectando…', 'Tentar novamente');
+      try {
+        await startLoginRedirect();
+      } catch {
+        if (!cancelled) {
+          setButtonLoading(retryBtn, false, 'Conectando…', 'Tentar novamente');
+          alertSlot.replaceChildren(
+            createAlertBanner({
+              variant: 'error',
+              title: 'Serviço indisponível',
+              detail: 'Não foi possível reiniciar a autenticação. Tente novamente ou volte para o login.',
+            })
+          );
+        }
+      }
     });
 
     const loginLink = document.createElement('a');
@@ -59,7 +90,7 @@ export function renderCallbackPage(container, { navigate }) {
     loginLink.textContent = 'Voltar para o login';
 
     actions.append(retryBtn, loginLink);
-    card.append(alert, actions);
+    card.append(errorHeading, alertSlot, actions);
   }
 
   async function processCallback() {
@@ -83,7 +114,7 @@ export function renderCallbackPage(container, { navigate }) {
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Não foi possível concluir a autenticação.';
-      showError('Não foi possível concluir o acesso', detail);
+      showError('Falha ao validar acesso', detail);
     }
   }
 

@@ -5,7 +5,7 @@ export function createSubmitButton(label) {
   button.className = [
     'inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white',
     'bg-teal-700 shadow-xs transition hover:bg-teal-800',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 dark:bg-teal-600 dark:hover:bg-teal-500 dark:focus-visible:ring-offset-surface-dark',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 dark:bg-teal-700 dark:hover:bg-teal-600 dark:focus-visible:ring-offset-surface-dark',
     'disabled:cursor-not-allowed disabled:opacity-50',
   ].join(' ');
   button.textContent = label;
